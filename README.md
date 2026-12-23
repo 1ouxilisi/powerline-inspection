@@ -1,6 +1,6 @@
 # 电力线路无人机巡检 · 走廊隐患 + 绝缘子缺陷（MVP v0.2）
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板；两轨结果可汇总为统一复核单；28 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板；两轨结果可汇总为统一复核单；32 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -19,6 +19,7 @@
 - 输出带走廊叠加层和分级框的标注图，以及可审计的 JSON 报告
 - **批处理**：一次加载权重处理多张巡检图（支持逐图走廊 manifest），按风险排序，输出 `batch_report.json`、`batch_summary.csv` 和本地 HTML 巡检看板
 - **绝缘子缺陷（轨道 B）**：`prepare_cplid.py` → `train_cplid.py` → `eval_cplid.py` → `inspect_insulator.py`，支持单图与批量目录，输出 `insulator`/`defect` 框、分级报告、逐图标注与 HTML 看板
+- **多帧时序聚合**：`inspect_sequence.py` 把相邻帧同类事件按 IoU / 中心距贪心关联成 track，输出 `sequence_report.json` 与时间线看板（演示序列由同一张样例图平移裁剪，仅验证聚合/去重逻辑）
 - **统一复核单**：把轨道 A 与轨道 B 的批处理 JSON 汇总为同一 HTML 复核队列（按分数/置信度展示排序，显式标注不同数据源与人工复核要求）
 - 附带真实样例的端到端演示与单元测试
 
@@ -51,6 +52,15 @@ python3 inspect_batch.py \
 ```
 
 输出在 `demo/batch/`：逐图标注与 JSON 在 `items/`，汇总为 `batch_report.json`、`batch_summary.csv` 和 `index.html`（本地浏览器直接打开看板）。也可以用 `--images-dir <目录> --corridor corridor.example.json` 让目录内图片共用同一走廊配置。
+
+多帧时序聚合（manifest 按时间排列帧，逐帧带走廊）：
+
+```bash
+python3 inspect_sequence.py \
+  --manifest demo/sequence_manifest.json \
+  --weights /path/to/uav_y11n_960_v31_best.pt \
+  --out-dir demo/sequence --imgsz 960
+```
 
 ### 轨道 B：CPLID 绝缘子缺陷（不把 A 的指标混进来）
 
@@ -87,7 +97,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 28/28 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4） |
+| 单测 | 32/32 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -103,6 +113,19 @@ python3 inspect_insulator_batch.py \
 批处理产物见 `demo/batch/`；看板截图 `demo/batch/dashboard_screenshot.png`。排序规则：最高等级 → critical 数量 → 最高分。
 
 ![批处理巡检看板](demo/batch/dashboard_screenshot.png)
+
+### 多帧时序聚合演示（3 帧平移裁剪序列）
+
+`demo/sequence/` 由同一张 `sample_road.jpg` 平移裁剪出的 3 帧（`pan_0` / `pan_1` / `pan_2`，间隔 2 s，宽 1800 px，x 偏移 0/60/120 px）运行 `inspect_sequence.py` 生成，**仅用于验证跨帧关联与去重逻辑，不是真实飞行视频**：
+
+| 项 | 结果 |
+|---|---|
+| 逐帧事件 | 145（50 / 47 / 48） |
+| 聚合后 track | 60 条 |
+| 跨帧持续 track | 47 条（持续 ≥2 帧） |
+| 跨帧合并事件 | 85（逐帧事件 − track 数） |
+
+![多帧时序聚合看板](demo/sequence/dashboard_screenshot.png)
 
 ### 轨道 B 批量演示（5 张 CPLID 验证图）
 
@@ -170,6 +193,7 @@ powerline-inspection/
 ├── sweep_cplid.py                # 轨道 B：imgsz × conf 全验证集扫描
 ├── inspect_insulator.py          # 轨道 B：绝缘子/缺陷单图巡检（默认 conf 0.35）
 ├── inspect_insulator_batch.py    # 轨道 B：绝缘子缺陷批量巡检与看板
+├── inspect_sequence.py           # 轨道 A：多帧时序聚合（IoU/中心距关联）
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
@@ -179,6 +203,9 @@ powerline-inspection/
 │   ├── sample_road_report.json
 │   ├── batch/                    # 轨道 A 批处理输出：items/ + CSV + JSON + HTML 看板
 │   ├── insulator_batch/          # 轨道 B 批量演示：5 张 CPLID 验证图 + 看板
+│   ├── sequence_frames/          # 单图平移裁剪的 3 帧演示序列
+│   ├── sequence_manifest.json    # 多帧用例（含逐帧走廊/时间戳）
+│   ├── sequence/                 # 多帧时序聚合输出 + 时间线看板
 │   └── sortie_report/            # 两轨汇总的统一复核单（HTML + JSON + 截图）
 ├── powerline_inspect/
 │   ├── rules.py                  # 走廊外部隐患确定性分级规则
@@ -186,8 +213,9 @@ powerline-inspection/
 │   ├── batch.py                  # 轨道 A 批处理汇总、CSV 与 HTML 看板渲染
 │   ├── insulator.py              # 绝缘子/缺陷报告规则
 │   ├── insulator_batch.py        # 轨道 B 批处理汇总、CSV 与 HTML 看板渲染
+│   ├── sequence.py               # 多帧事件关联、track 汇总与时间线 HTML
 │   └── sortie.py                 # 统一复核队列、汇总 JSON 与 HTML 渲染
-├── tests/                        # 28 项单测（无需加载权重）
+├── tests/                        # 32 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
@@ -204,7 +232,7 @@ powerline-inspection/
 1. **现场数据**：轨道 B 已接入 CPLID 公开绝缘子/缺陷数据，但仍缺真实线路走廊/杆塔通道数据与现场缺陷复核集；VisDrone 只能做外部隐患代理验证。
 2. **几何标定**：已支持调用方提供 GSD 换算米制缓冲区与 `edge_distance_m`；仍需相机内外参、飞行高度/航线数据与杆塔台账，把归一化多边形换成真实地理坐标并校验 GSD 误差。
 3. **小目标与切片**：沿用旧项目结论（960 优于 640，切片并非越细越好），再针对绝缘子、销钉等极小目标做切线与时序融合。
-4. **告警闭环**：已提供统一复核单（两份批处理 JSON → 统一复核队列）；仍缺真实多帧去重、复核状态持久化与工单流转。
+4. **告警闭环**：已提供多帧时序聚合演示（关联/去重）与统一复核单；仍缺真实飞行视频评测、服务端复核状态持久化与工单流转。
 5. **现场校准**：用真实告警复核数据校准类别权重和阈值，并报告漏报/误报与置信区间。
 
 ## 许可与数据归属

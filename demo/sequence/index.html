@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多帧巡检时序聚合 · demo_pan_3_frames</title>
+<style>
+  :root {
+    --bg:#0b1220; --panel:#111c2f; --line:#22324a; --text:#e8eef7;
+    --muted:#8aa0bb; --crit:#ff5b5b; --warn:#ffa13d; --info:#58c4ff; --ok:#30d18b;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 48px; }
+  header { border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:20px; }
+  .kicker { color:var(--warn); font-size:12px; letter-spacing:.16em; text-transform:uppercase; }
+  h1 { margin:8px 0 6px; font-size:26px; }
+  .sub { color:var(--muted); font-size:13px; line-height:1.6; margin:0; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:20px 0 18px; }
+  .card { background:linear-gradient(160deg,var(--panel),#0e1829); border:1px solid var(--line);
+    border-radius:12px; padding:14px 16px; }
+  .card .label { color:var(--muted); font-size:12px; }
+  .card .value { display:block; font-size:28px; font-weight:700; margin-top:4px; }
+  .card .hint { color:var(--muted); font-size:11px; margin-top:2px; }
+  .warnbox { border:1px solid #5a4520; background:#201a0e; color:#f3d9ad;
+    border-radius:10px; padding:12px 14px; font-size:12px; line-height:1.65; margin-bottom:18px; }
+  .section-title { font-size:15px; margin:20px 0 10px; }
+  .frames { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  .frame-card { background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:10px; }
+  .frame-card img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:8px;
+    border:1px solid var(--line); display:block; background:#0a101b; }
+  .frame-meta { display:flex; justify-content:space-between; margin-top:8px; font-size:12px; }
+  .frame-meta span { color:var(--muted); font-family:ui-monospace,Menlo,monospace; font-size:11px; }
+  .frame-counts { color:var(--muted); font-size:11px; margin-top:4px; font-family:ui-monospace,Menlo,monospace; }
+  .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; min-width:850px; }
+  th { text-align:left; font-size:11px; letter-spacing:.06em; color:var(--muted);
+    font-weight:600; padding:12px; border-bottom:1px solid var(--line); }
+  td { padding:12px; border-bottom:1px solid #1a2940; vertical-align:middle; font-size:13px; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#15233a; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:#cfe0f6; }
+  .muted { color:var(--muted); font-size:11px; }
+  .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; }
+  .b-critical { background:rgba(255,91,91,.16); color:var(--crit); border:1px solid rgba(255,91,91,.45); }
+  .b-warn { background:rgba(255,161,61,.16); color:var(--warn); border:1px solid rgba(255,161,61,.45); }
+  .b-info { background:rgba(88,196,255,.14); color:var(--info); border:1px solid rgba(88,196,255,.4); }
+  .b-none { background:rgba(48,209,139,.12); color:var(--ok); border:1px solid rgba(48,209,139,.35); }
+  .score { font-weight:800; font-size:15px; color:var(--crit); }
+  .n-crit { color:var(--crit); } .n-warn { color:var(--warn); } .n-info { color:var(--info); }
+  .persistent { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px;
+    color:var(--ok); background:rgba(48,209,139,.12); border:1px solid rgba(48,209,139,.35); }
+  .single { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px;
+    color:var(--muted); background:rgba(138,160,187,.1); border:1px solid rgba(138,160,187,.3); }
+  .link { color:var(--info); text-decoration:none; font-size:12px; }
+  footer { color:var(--muted); font-size:11px; line-height:1.7; margin-top:16px; }
+  @media (max-width:760px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .frames { grid-template-columns:1fr; } h1 { font-size:21px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Powerline Corridor Inspection · Temporal Aggregation</div>
+    <h1>多帧巡检时序聚合 · demo_pan_3_frames</h1>
+    <p class="sub">生成时间：2026-12-23T13:12:45 · 相邻帧同类事件按 IoU / 中心距关联 · 所有结果需人工复核</p>
+  </header>
+
+  <div class="cards">
+    <div class="card"><span class="label">巡检帧</span><span class="value">3</span><span class="hint">含严重事件 3 帧</span></div>
+    <div class="card"><span class="label">逐帧事件</span><span class="value">145</span><span class="hint">已过滤走廊缓冲区外目标</span></div>
+    <div class="card"><span class="label">聚合后 track</span><span class="value">60</span><span class="hint">跨帧持续 47 条</span></div>
+    <div class="card"><span class="label">跨帧合并事件</span><span class="value" style="color:var(--ok)">85</span><span class="hint">逐帧事件 − track 数</span></div>
+  </div>
+
+  <div class="warnbox">本页用于演示相邻帧的时序关联与跨帧去重逻辑；仓库演示序列由同一张公开样例图平移裁剪生成，不是真实飞行视频，也不能代表多目标跟踪精度。轨道 A 仍是 VisDrone 交通目标走廊代理，不检测电力设备本体缺陷；GSD 与缓冲区为演示假设值。</div>
+
+  <h2 class="section-title">帧序列</h2>
+  <div class="frames">
+<div class="frame-card"><img loading="lazy" src="frames/f01_pan_0_annotated.jpg" alt="pan_0 标注图"><div class="frame-meta"><b>pan_0</b><span>0.0 s</span></div><div class="frame-counts"><span class="n-crit">5</span> / <span class="n-warn">6</span> / <span class="n-info">39</span></div><a class="link" href="frames/f01_pan_0_report.json">JSON</a></div><div class="frame-card"><img loading="lazy" src="frames/f02_pan_1_annotated.jpg" alt="pan_1 标注图"><div class="frame-meta"><b>pan_1</b><span>2.0 s</span></div><div class="frame-counts"><span class="n-crit">5</span> / <span class="n-warn">5</span> / <span class="n-info">37</span></div><a class="link" href="frames/f02_pan_1_report.json">JSON</a></div><div class="frame-card"><img loading="lazy" src="frames/f03_pan_2_annotated.jpg" alt="pan_2 标注图"><div class="frame-meta"><b>pan_2</b><span>4.0 s</span></div><div class="frame-counts"><span class="n-crit">5</span> / <span class="n-warn">5</span> / <span class="n-info">38</span></div><a class="link" href="frames/f03_pan_2_report.json">JSON</a></div>
+  </div>
+
+  <h2 class="section-title">聚合 Track（按等级 → 持续帧数 → 峰值分数）</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>Track</th><th>类别</th><th>最高等级</th><th>峰值分</th>
+        <th>持续帧</th><th>状态</th><th>覆盖帧</th>
+      </tr></thead>
+      <tbody>
+<tr><td class="mono">T13</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">79.8</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T05</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">76.8</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T52</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">80.0</span></td><td><b>2</b> 帧<br><span class="muted">帧 2 → 3 · 2.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_1, pan_2</td></tr>
+<tr><td class="mono">T01</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">79.9</span></td><td><b>2</b> 帧<br><span class="muted">帧 1 → 2 · 0.0–2.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1</td></tr>
+<tr><td class="mono">T03</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">79.3</span></td><td><b>2</b> 帧<br><span class="muted">帧 1 → 2 · 0.0–2.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1</td></tr>
+<tr><td class="mono">T51</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">79.3</span></td><td><b>2</b> 帧<br><span class="muted">帧 2 → 3 · 2.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_1, pan_2</td></tr>
+<tr><td class="mono">T02</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">79.4</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T56</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">77.3</span></td><td><b>1</b> 帧<br><span class="muted">帧 3 → 3 · 4.0–4.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_2</td></tr>
+<tr><td class="mono">T04</td><td><b>car</b></td><td><span class="badge b-critical">严重</span></td><td><span class="score">76.9</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T07</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">56.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T08</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">54.2</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T28</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">53.0</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T09</td><td><b>motor</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">46.1</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T15</td><td><b>motor</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">45.6</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T10</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">41.4</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T11</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">40.5</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T40</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">57.6</span></td><td><b>2</b> 帧<br><span class="muted">帧 1 → 2 · 0.0–2.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1</td></tr>
+<tr><td class="mono">T53</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">56.9</span></td><td><b>2</b> 帧<br><span class="muted">帧 2 → 3 · 2.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_1, pan_2</td></tr>
+<tr><td class="mono">T06</td><td><b>car</b></td><td><span class="badge b-warn">关注</span></td><td><span class="score">56.9</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T12</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">38.1</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T14</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">36.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T18</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">35.4</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T16</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">34.9</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T19</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">34.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T17</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">34.1</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T20</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">32.5</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T39</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">32.0</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T21</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">30.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T23</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">30.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T22</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">30.6</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T25</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">30.1</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T27</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">28.2</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T42</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">27.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T46</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">27.6</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T31</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">27.5</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T30</td><td><b>van</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">26.8</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T33</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">25.7</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T32</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">25.6</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T38</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">24.2</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T34</td><td><b>van</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">23.8</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T35</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">23.3</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T37</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">22.9</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T41</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">22.3</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T43</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">21.0</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T45</td><td><b>truck</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">21.0</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T48</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">16.6</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T49</td><td><b>pedestrian</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">7.5</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T50</td><td><b>pedestrian</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">7.2</span></td><td><b>3</b> 帧<br><span class="muted">帧 1 → 3 · 0.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1, pan_2</td></tr>
+<tr><td class="mono">T54</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">28.1</span></td><td><b>2</b> 帧<br><span class="muted">帧 2 → 3 · 2.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_1, pan_2</td></tr>
+<tr><td class="mono">T36</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">27.7</span></td><td><b>2</b> 帧<br><span class="muted">帧 1 → 2 · 0.0–2.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_0, pan_1</td></tr>
+<tr><td class="mono">T55</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">22.0</span></td><td><b>2</b> 帧<br><span class="muted">帧 2 → 3 · 2.0–4.0 s</span></td><td><span class="persistent">跨帧持续</span></td><td class="muted">pan_1, pan_2</td></tr>
+<tr><td class="mono">T57</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">36.7</span></td><td><b>1</b> 帧<br><span class="muted">帧 3 → 3 · 4.0–4.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_2</td></tr>
+<tr><td class="mono">T24</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">29.3</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T26</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">27.9</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T29</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">26.9</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T58</td><td><b>car</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">22.0</span></td><td><b>1</b> 帧<br><span class="muted">帧 3 → 3 · 4.0–4.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_2</td></tr>
+<tr><td class="mono">T59</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">21.1</span></td><td><b>1</b> 帧<br><span class="muted">帧 3 → 3 · 4.0–4.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_2</td></tr>
+<tr><td class="mono">T44</td><td><b>awning-tricycle</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">20.5</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T47</td><td><b>motor</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">18.8</span></td><td><b>1</b> 帧<br><span class="muted">帧 1 → 1 · 0.0–0.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_0</td></tr>
+<tr><td class="mono">T60</td><td><b>people</b></td><td><span class="badge b-info">提示</span></td><td><span class="score">18.6</span></td><td><b>1</b> 帧<br><span class="muted">帧 3 → 3 · 4.0–4.0 s</span></td><td><span class="single">单帧</span></td><td class="muted">pan_2</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <footer>图例：红框 critical（≥70）· 橙框 warn（40–69.9）· 蓝框 info（&lt;40）。本演示序列为单图平移裁剪构造，仅用于验证关联与去重代码；不代表真实视频跟踪精度。</footer>
+</div>
+</body>
+</html>

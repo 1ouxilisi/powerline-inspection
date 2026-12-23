@@ -1,0 +1,111 @@
+{
+  "name": "demo_pan_3_frames",
+  "note": "由同一张 VisDrone 公开样例图 sample_road.jpg 平移裁剪得到的 3 帧演示序列（宽 1800 px，x 偏移 0/60/120 px，间隔 2 s），仅用于验证跨帧关联与去重逻辑；不是真实飞行视频，不代表多目标跟踪精度。GSD=5.0 cm/px、buffer_m=8.0 为演示假设值。",
+  "frames": [
+    {
+      "id": "pan_0",
+      "image": "sequence_frames/pan_0.jpg",
+      "timestamp_s": 0.0,
+      "line_id": "DEMO-SEQ-01",
+      "source": "demo/sample_road.jpg",
+      "gsd_cm_per_px": 5.0,
+      "buffer_m": 8.0,
+      "corridor": [
+        [
+          0.3947,
+          0.0
+        ],
+        [
+          0.576,
+          0.0
+        ],
+        [
+          0.6507,
+          0.55
+        ],
+        [
+          0.6187,
+          1.0
+        ],
+        [
+          0.288,
+          1.0
+        ],
+        [
+          0.448,
+          0.55
+        ]
+      ]
+    },
+    {
+      "id": "pan_1",
+      "image": "sequence_frames/pan_1.jpg",
+      "timestamp_s": 2.0,
+      "line_id": "DEMO-SEQ-01",
+      "source": "demo/sample_road.jpg",
+      "gsd_cm_per_px": 5.0,
+      "buffer_m": 8.0,
+      "corridor": [
+        [
+          0.3613,
+          0.0
+        ],
+        [
+          0.5427,
+          0.0
+        ],
+        [
+          0.6173,
+          0.55
+        ],
+        [
+          0.5853,
+          1.0
+        ],
+        [
+          0.2547,
+          1.0
+        ],
+        [
+          0.4147,
+          0.55
+        ]
+      ]
+    },
+    {
+      "id": "pan_2",
+      "image": "sequence_frames/pan_2.jpg",
+      "timestamp_s": 4.0,
+      "line_id": "DEMO-SEQ-01",
+      "source": "demo/sample_road.jpg",
+      "gsd_cm_per_px": 5.0,
+      "buffer_m": 8.0,
+      "corridor": [
+        [
+          0.328,
+          0.0
+        ],
+        [
+          0.5093,
+          0.0
+        ],
+        [
+          0.584,
+          0.55
+        ],
+        [
+          0.552,
+          1.0
+        ],
+        [
+          0.2213,
+          1.0
+        ],
+        [
+          0.3813,
+          0.55
+        ]
+      ]
+    }
+  ]
+}
