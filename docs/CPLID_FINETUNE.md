@@ -139,6 +139,8 @@ python3 inspect_insulator_batch.py \
 
 结论：导出前后指标基本一致，ONNX 转换未破坏模型能力；正式指标仍以 `docs/cplid_metrics.json` 为准，ONNX 数字只用于验证导出一致性，不当作新提升。
 
+**ONNX 批量运行点核对**：`verify_onnx_batch.py` 直接用 ONNX 权重跑 `inspect_insulator_batch.py`（170 张、640、conf=0.35），并与 PyTorch 的 `docs/cplid_val_batch.json` 对比，结果见 `docs/cplid_onnx_val_batch.json`：48/50 缺陷图被标记（漏检仍为 `036/055`）、120 张正常图 0 误报、49 个 defect 框 = 48 TP + 1 FP（`018` 多 1 框），与 PyTorch 缺陷运行点完全一致；仅绝缘子串计数 ONNX 289 vs PyTorch 288，不影响缺陷判定。ONNX 的 170 张标注图不写入仓库。
+
 **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入图像解码、存储和告警上报；不能对外称“边缘端 60 ms 已部署”。
 
 ## 6. 局限与下一步

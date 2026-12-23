@@ -73,7 +73,7 @@
       <ul>
         <li><b>数据：</b>公开 CPLID 848 张（600 正常 + 248 含缺陷），按 normal / defect 分层切分 <span class="num">678 训练 / 170 验证</span>；缺陷部分含合成图像。</li>
         <li><b>训练：</b>YOLO11n，640 输入，4 vCPU 训练 6 轮约 14 分钟；验证集 <span class="num">mAP50 0.961 / mAP50-95 0.709</span>。</li>
-        <li><b>运行点：</b>扫描后选 640 / conf 0.35：50 张缺陷图检出 <span class="num">48 张</span>；170 张批量核对：<span class="num">48/50 缺陷图、120 正常图 0 误报</span>，49 个 defect 框 = 48 TP + 1 FP。已导出 ONNX 10.1 MB，全验证集 mAP50 <span class="num">0.962</span> 与 PyTorch 持平，主机 CPU 4 线程单张 <span class="num">59.5 ms</span>（非边缘设备实测）。</li>
+        <li><b>运行点：</b>扫描后选 640 / conf 0.35：50 张缺陷图检出 <span class="num">48 张</span>；170 张批量核对（PyTorch / ONNX 一致）：<span class="num">48/50 缺陷图、120 正常图 0 误报</span>，49 个 defect 框 = 48 TP + 1 FP。已导出 ONNX 10.1 MB，全验证集 mAP50 <span class="num">0.962</span> 与 PyTorch 持平，主机 CPU 4 线程单张 <span class="num">59.5 ms</span>（非边缘设备实测）。</li>
       </ul>
       <div class="boundary">边界：验证集仅 170 张且含合成缺陷，不能代表现场泛化精度；960 输入误报反而增加，已如实记录并保留对比。</div>
     </div>

@@ -1,0 +1,54 @@
+{
+  "weights": "cplid_y11n_640.onnx",
+  "operating_point": {
+    "imgsz": 640,
+    "conf": 0.35
+  },
+  "totals": {
+    "images": 170,
+    "with_defect": 48,
+    "with_critical": 47,
+    "defects": 49,
+    "critical": 47,
+    "warn": 2,
+    "insulators": 289
+  },
+  "ground_truth_check": {
+    "defect_images": 50,
+    "detected_defect_images": 48,
+    "missed_defect_images": [
+      "036",
+      "055"
+    ],
+    "normal_images": 120,
+    "normal_images_flagged": 0,
+    "defect_boxes": 50,
+    "predicted_defect_boxes": 49,
+    "true_positive_defect_boxes": 48,
+    "false_positive_defect_boxes": 1,
+    "extra_defect_boxes_by_image": {
+      "018": {
+        "predicted": 2,
+        "ground_truth": 1
+      }
+    }
+  },
+  "compared_to_pytorch": {
+    "file": "docs/cplid_val_batch.json",
+    "defect_operating_point_match": true,
+    "pytorch_totals": {
+      "images": 170,
+      "with_defect": 48,
+      "with_critical": 47,
+      "defects": 49,
+      "critical": 47,
+      "warn": 2,
+      "insulators": 288
+    },
+    "insulator_count_pytorch": 288,
+    "insulator_count_onnx": 289,
+    "note": "缺陷运行点（图像级与 defect 框数）完全一致；绝缘子串检出计数有 1 个差异（289 vs 288），不影响 defect 判定。"
+  },
+  "scope_note": "仅在 CPLID 公开验证集（50 张缺陷图 + 120 张正常图）上按 conf=0.35 批量核对；缺陷图像含合成/扩增样本，不能代表现场泛化，所有结果需人工复核。",
+  "human_review_required": true
+}

@@ -76,6 +76,10 @@ def main() -> None:
     assert onnx_val["images"] == 170 and onnx_val["instances"] == 319
     assert onnx_val["overall"]["map50"] == 0.9616
     assert onnx_val["per_class"]["defect"]["map50"] == 0.9791
+    onnx_batch = load("docs/cplid_onnx_val_batch.json")
+    assert onnx_batch["compared_to_pytorch"]["defect_operating_point_match"] is True
+    assert onnx_batch["ground_truth_check"]["detected_defect_images"] == 48
+    assert onnx_batch["ground_truth_check"]["normal_images_flagged"] == 0
 
     pdf = (ROOT / "docs/powerline-inspection-one-pager.pdf").read_bytes()
     assert pdf.startswith(b"%PDF"), "one-pager is not a PDF"

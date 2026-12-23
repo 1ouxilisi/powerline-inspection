@@ -184,11 +184,13 @@ python3 inspect_insulator_batch.py \
 | defect mAP@50-95 | 0.6434 | **0.6435** |
 
   导出前后指标基本一致，说明 ONNX 转换没有破坏模型能力；`docs/cplid_metrics.json` 仍是主评估口径，ONNX 数值仅用于验证导出一致性，不当作新提升。
+- **ONNX 批量运行点核对**：`verify_onnx_batch.py` 直接用 ONNX 权重跑 `inspect_insulator_batch.py`（170 张验证图、640、conf=0.35），并与 PyTorch 批量结果（`docs/cplid_val_batch.json`）对比，写入 `docs/cplid_onnx_val_batch.json`：缺陷图像级与 defect 框数与 PyTorch **完全一致**——48/50 缺陷图被标记、120 正常图 0 误报、49 个 defect 框 = 48 TP + 1 FP（`018` 多 1 框），漏检同为 `036/055`；仅绝缘子串总计数有 1 个差异（ONNX 289 vs PyTorch 288），不影响缺陷判定。
 - **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入解码、存储、告警上报等端到端开销。
 
 ```bash
 python3 export_cplid_onnx.py --weights <CPLID_BEST_PT> --out <ONNX_OUT>
 python3 eval_cplid_onnx.py --onnx <ONNX_OUT> --data <DATA_YAML>
+python3 verify_onnx_batch.py --onnx <ONNX_OUT> --images-dir <VAL_IMAGES_DIR> --labels-dir <VAL_LABELS_DIR>
 python3 benchmark_cplid_onnx.py --onnx <ONNX_OUT> --images <VAL_IMAGES_DIR>
 ```
 
@@ -255,6 +257,7 @@ powerline-inspection/
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
 ├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
 ├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
+├── verify_onnx_batch.py          # 轨道 B：ONNX 完整验证集批量运行点核对
 ├── benchmark_cplid_onnx.py       # 轨道 B：ONNX 主机 CPU 延迟基准
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
@@ -287,6 +290,7 @@ powerline-inspection/
     ├── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
     ├── cplid_val_batch.json      # 轨道 B 170 张验证集批量巡检核对
     ├── cplid_onnx_val.json       # 轨道 B ONNX 全验证集精度核对
+    ├── cplid_onnx_val_batch.json # 轨道 B ONNX 170 张批量运行点核对
     ├── cplid_onnx_bench.json     # 轨道 B ONNX 主机 CPU 延迟基准
     ├── cplid_onnx_export.json    # 轨道 B ONNX 导出元信息
     ├── one-pager-zh.html         # 一页纸简介源文件
