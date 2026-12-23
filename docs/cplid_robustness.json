@@ -1,0 +1,441 @@
+{
+  "report_type": "insulator_robustness",
+  "generated_at": "2026-12-23T16:49:29",
+  "model": {
+    "weights": "cplid_y11n_640.onnx",
+    "sha256": "5f11d9d062b54e671bf51f393dc9d74d8fadd7af67dbb64519f3950808e0d6bd",
+    "runtime": "onnxruntime (CPU)"
+  },
+  "dataset": {
+    "source": "CPLID val（本地 YOLO-format 划分：50 张缺陷图 + 120 张正常图）",
+    "images": 170,
+    "defect_images": 50,
+    "normal_images": 120,
+    "gt_defect_boxes": 50,
+    "gt_insulator_boxes": 269,
+    "note": "CPLID 缺陷部分含合成/扩增样本；本测试复用同一批验证图做合成图像退化。"
+  },
+  "config": {
+    "imgsz": 640,
+    "conf": 0.35,
+    "critical_conf": 0.5,
+    "nms_iou": 0.7,
+    "box_match_iou": 0.5,
+    "seed": 20261223,
+    "conditions": [
+      {
+        "id": "clean",
+        "label": "原图基线",
+        "description": "不做任何扰动，作为对照"
+      },
+      {
+        "id": "brightness_down",
+        "label": "亮度 ×0.65",
+        "description": "整体压暗，模拟阴影/欠曝"
+      },
+      {
+        "id": "brightness_up",
+        "label": "亮度 ×1.35",
+        "description": "整体提亮，模拟过曝/反光"
+      },
+      {
+        "id": "contrast_down",
+        "label": "对比度 ×0.60",
+        "description": "以灰度均值 128 为中心压缩对比度，模拟雾霾/低反差"
+      },
+      {
+        "id": "blur_sigma1",
+        "label": "高斯模糊 σ=1.0",
+        "description": "5×5 高斯核，模拟轻度失焦/抖动"
+      },
+      {
+        "id": "blur_sigma2",
+        "label": "高斯模糊 σ=2.0",
+        "description": "9×9 高斯核，模拟较强失焦/抖动"
+      },
+      {
+        "id": "jpeg_q30",
+        "label": "JPEG 压缩 Q=30",
+        "description": "重编码为 JPEG 质量 30 再解码，模拟回传压缩"
+      },
+      {
+        "id": "downscale_half",
+        "label": "降采样 0.5× 再放大",
+        "description": "先缩到原分辨率一半再双线性放大，模拟远距/低清"
+      },
+      {
+        "id": "noise_sigma12",
+        "label": "高斯噪声 σ=12",
+        "description": "零均值高斯噪声，模拟传感器噪声"
+      }
+    ]
+  },
+  "timing": {
+    "load_seconds": 0.156,
+    "by_condition_seconds": {
+      "clean": 11.346,
+      "brightness_down": 10.171,
+      "brightness_up": 10.2,
+      "contrast_down": 10.924,
+      "blur_sigma1": 10.84,
+      "blur_sigma2": 11.59,
+      "jpeg_q30": 11.402,
+      "downscale_half": 10.878,
+      "noise_sigma12": 33.048
+    },
+    "total_inference_seconds": 120.399,
+    "note": "包含读图、扰动生成、ONNX 推理与结果累计的墙钟（4 vCPU 主机 CPU，ONNX Runtime 单进程，其中噪声条件的高斯噪声生成占一定时间）；不同负载下会波动，不作时延 SLA 结论。"
+  },
+  "conditions": [
+    {
+      "id": "clean",
+      "label": "原图基线",
+      "description": "不做任何扰动，作为对照",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 48,
+      "defect_image_recall": 0.96,
+      "missed_defect_images": [
+        "036",
+        "055"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 48,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 49,
+      "critical_defect_boxes": 47,
+      "box_iou_threshold": 0.5,
+      "box_tp": 48,
+      "box_fp": 1,
+      "box_fn": 2,
+      "box_precision": 0.9796,
+      "box_recall": 0.96,
+      "box_f1": 0.9697,
+      "mean_insulator_count": 1.7
+    },
+    {
+      "id": "brightness_down",
+      "label": "亮度 ×0.65",
+      "description": "整体压暗，模拟阴影/欠曝",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 49,
+      "defect_image_recall": 0.98,
+      "missed_defect_images": [
+        "036"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 49,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 50,
+      "critical_defect_boxes": 47,
+      "box_iou_threshold": 0.5,
+      "box_tp": 49,
+      "box_fp": 1,
+      "box_fn": 1,
+      "box_precision": 0.98,
+      "box_recall": 0.98,
+      "box_f1": 0.98,
+      "mean_insulator_count": 1.6765,
+      "delta_vs_clean": {
+        "defect_image_recall": 0.02,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0004,
+        "box_recall": 0.02,
+        "box_f1": 0.0103,
+        "predicted_defect_boxes": 1
+      }
+    },
+    {
+      "id": "brightness_up",
+      "label": "亮度 ×1.35",
+      "description": "整体提亮，模拟过曝/反光",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 48,
+      "defect_image_recall": 0.96,
+      "missed_defect_images": [
+        "036",
+        "055"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 48,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 48,
+      "critical_defect_boxes": 44,
+      "box_iou_threshold": 0.5,
+      "box_tp": 48,
+      "box_fp": 0,
+      "box_fn": 2,
+      "box_precision": 1.0,
+      "box_recall": 0.96,
+      "box_f1": 0.9796,
+      "mean_insulator_count": 1.6824,
+      "delta_vs_clean": {
+        "defect_image_recall": 0.0,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0204,
+        "box_recall": 0.0,
+        "box_f1": 0.0099,
+        "predicted_defect_boxes": -1
+      }
+    },
+    {
+      "id": "contrast_down",
+      "label": "对比度 ×0.60",
+      "description": "以灰度均值 128 为中心压缩对比度，模拟雾霾/低反差",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 47,
+      "defect_image_recall": 0.94,
+      "missed_defect_images": [
+        "036",
+        "055",
+        "164"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 47,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 47,
+      "critical_defect_boxes": 45,
+      "box_iou_threshold": 0.5,
+      "box_tp": 47,
+      "box_fp": 0,
+      "box_fn": 3,
+      "box_precision": 1.0,
+      "box_recall": 0.94,
+      "box_f1": 0.9691,
+      "mean_insulator_count": 1.6824,
+      "delta_vs_clean": {
+        "defect_image_recall": -0.02,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0204,
+        "box_recall": -0.02,
+        "box_f1": -0.0006,
+        "predicted_defect_boxes": -2
+      }
+    },
+    {
+      "id": "blur_sigma1",
+      "label": "高斯模糊 σ=1.0",
+      "description": "5×5 高斯核，模拟轻度失焦/抖动",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 49,
+      "defect_image_recall": 0.98,
+      "missed_defect_images": [
+        "036"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 49,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 50,
+      "critical_defect_boxes": 47,
+      "box_iou_threshold": 0.5,
+      "box_tp": 49,
+      "box_fp": 1,
+      "box_fn": 1,
+      "box_precision": 0.98,
+      "box_recall": 0.98,
+      "box_f1": 0.98,
+      "mean_insulator_count": 1.6824,
+      "delta_vs_clean": {
+        "defect_image_recall": 0.02,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0004,
+        "box_recall": 0.02,
+        "box_f1": 0.0103,
+        "predicted_defect_boxes": 1
+      }
+    },
+    {
+      "id": "blur_sigma2",
+      "label": "高斯模糊 σ=2.0",
+      "description": "9×9 高斯核，模拟较强失焦/抖动",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 46,
+      "defect_image_recall": 0.92,
+      "missed_defect_images": [
+        "022",
+        "036",
+        "174",
+        "211"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 46,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 46,
+      "critical_defect_boxes": 46,
+      "box_iou_threshold": 0.5,
+      "box_tp": 46,
+      "box_fp": 0,
+      "box_fn": 4,
+      "box_precision": 1.0,
+      "box_recall": 0.92,
+      "box_f1": 0.9583,
+      "mean_insulator_count": 1.4824,
+      "delta_vs_clean": {
+        "defect_image_recall": -0.04,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0204,
+        "box_recall": -0.04,
+        "box_f1": -0.0114,
+        "predicted_defect_boxes": -3
+      }
+    },
+    {
+      "id": "jpeg_q30",
+      "label": "JPEG 压缩 Q=30",
+      "description": "重编码为 JPEG 质量 30 再解码，模拟回传压缩",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 48,
+      "defect_image_recall": 0.96,
+      "missed_defect_images": [
+        "036",
+        "164"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 48,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 51,
+      "critical_defect_boxes": 49,
+      "box_iou_threshold": 0.5,
+      "box_tp": 48,
+      "box_fp": 3,
+      "box_fn": 2,
+      "box_precision": 0.9412,
+      "box_recall": 0.96,
+      "box_f1": 0.9505,
+      "mean_insulator_count": 1.6647,
+      "delta_vs_clean": {
+        "defect_image_recall": 0.0,
+        "normal_images_flagged": 0,
+        "box_precision": -0.0384,
+        "box_recall": 0.0,
+        "box_f1": -0.0192,
+        "predicted_defect_boxes": 2
+      }
+    },
+    {
+      "id": "downscale_half",
+      "label": "降采样 0.5× 再放大",
+      "description": "先缩到原分辨率一半再双线性放大，模拟远距/低清",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 49,
+      "defect_image_recall": 0.98,
+      "missed_defect_images": [
+        "036"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 49,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 50,
+      "critical_defect_boxes": 47,
+      "box_iou_threshold": 0.5,
+      "box_tp": 49,
+      "box_fp": 1,
+      "box_fn": 1,
+      "box_precision": 0.98,
+      "box_recall": 0.98,
+      "box_f1": 0.98,
+      "mean_insulator_count": 1.6824,
+      "delta_vs_clean": {
+        "defect_image_recall": 0.02,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0004,
+        "box_recall": 0.02,
+        "box_f1": 0.0103,
+        "predicted_defect_boxes": 1
+      }
+    },
+    {
+      "id": "noise_sigma12",
+      "label": "高斯噪声 σ=12",
+      "description": "零均值高斯噪声，模拟传感器噪声",
+      "images": 170,
+      "defect_images": 50,
+      "normal_images": 120,
+      "defect_images_flagged": 48,
+      "defect_image_recall": 0.96,
+      "missed_defect_images": [
+        "036",
+        "164"
+      ],
+      "normal_images_flagged": 0,
+      "normal_flagged_ids": [],
+      "normal_image_false_alarm_rate": 0.0,
+      "images_with_any_defect_prediction": 48,
+      "gt_defect_boxes": 50,
+      "predicted_defect_boxes": 49,
+      "critical_defect_boxes": 43,
+      "box_iou_threshold": 0.5,
+      "box_tp": 48,
+      "box_fp": 1,
+      "box_fn": 2,
+      "box_precision": 0.9796,
+      "box_recall": 0.96,
+      "box_f1": 0.9697,
+      "mean_insulator_count": 1.6941,
+      "delta_vs_clean": {
+        "defect_image_recall": 0.0,
+        "normal_images_flagged": 0,
+        "box_precision": 0.0,
+        "box_recall": 0.0,
+        "box_f1": 0.0,
+        "predicted_defect_boxes": 0
+      }
+    }
+  ],
+  "summary": {
+    "clean_defect_image_recall": 0.96,
+    "clean_box_f1": 0.9697,
+    "clean_normal_images_flagged": 0,
+    "worst_defect_image_recall": {
+      "id": "blur_sigma2",
+      "value": 0.92
+    },
+    "worst_box_f1": {
+      "id": "jpeg_q30",
+      "value": 0.9505
+    },
+    "worst_normal_images_flagged": {
+      "id": "brightness_down",
+      "value": 0
+    }
+  },
+  "limitations": [
+    "所有扰动均为对同一批 CPLID 验证图的合成图像退化，不是现场雨雾/高反光/不同相机数据。",
+    "未在扰动数据上微调模型；指标反映固定运行点 conf=0.35 对退化的敏感度。",
+    "缺陷框级 TP/FP/FN 采用 IoU 0.5 贪心匹配；图像级正常图误报只统计是否出现任意 defect 预测。",
+    "CPLID 缺陷部分包含合成/真实混合图像，且样本量小（50 张缺陷图），不能代表现场泛化。",
+    "所有巡检结果均需人工复核；本报告不是生产验收或安全认证。"
+  ],
+  "human_review_required": true
+}

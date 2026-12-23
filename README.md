@@ -2,9 +2,10 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示、不写回）；轨道 A 走廊代理评估（VisDrone val 548 张泄漏审计：300 训练重叠 / 100 旧验证 / 148 干净留出；clean_holdout PT mAP50 0.2682、事件 F1 0.503，ONNX 0.2726 / 0.505）；82 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示、不写回）；轨道 A 走廊代理评估（VisDrone val 548 张泄漏审计：300 训练重叠 / 100 旧验证 / 148 干净留出；clean_holdout PT mAP50 0.2682、事件 F1 0.503，ONNX 0.2726 / 0.505）；轨道 B ONNX 鲁棒性压力测试（9 种合成退化 × 170 张 CPLID val：最差缺陷图召回 46/50，正常图全程 0 误报；JPEG Q30 框 F1 0.951）；86 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
+- **轨道 B 鲁棒性压力测试（实验评估）**：`evaluate_insulator_robustness.py` 在 CPLID val 170 张（50 缺陷图 + 120 正常图）上对同一张图施加 9 种确定性合成退化（亮度/对比度、σ=1/2 高斯模糊、JPEG Q30、0.5× 降采样再放大、σ=12 高斯噪声），固定 ONNX 运行点 640 / conf 0.35 逐张推理。clean 基线 48/50 缺陷图、0/120 正常图误报、49 预测 defect 框 = 48 TP + 1 FP + 2 FN（框 F1 0.970）；最差缺陷图召回为 σ=2 模糊 46/50（0.920），最差框 F1 为 JPEG Q30 0.951（48 TP + 3 FP + 2 FN），9 个条件正常图均 0 误报。结果写入 `docs/cplid_robustness.json`，在线页 `/powerline/robustness/`；仅是同一批验证图上的合成退化敏感度，不是现场泛化或鲁棒性训练。
 - **轨道 A 走廊代理评估（防泄漏）**：`evaluate_corridor.py` 在完整 VisDrone val 548 张上重算检测 mAP 与走廊事件指标，并按文件名把 548 张拆成 train_seen 300（旧训练子集，直接从验证集泄漏）、legacy_val 100（旧验证/模型选择）与 clean_holdout 148（唯一干净留出）。主口径 clean_holdout：PT mAP50 0.2682 / mAP50-95 0.1552，工作点 P/R/F1 0.583/0.436/0.499，走廊事件 P/R/F1 0.613/0.426/0.503；ONNX 0.2726/0.1585、事件 0.609/0.431/0.505。548 张全量 mAP50 0.3026（PT）/0.3047（ONNX）因 300 张训练重叠而偏高，只作泄漏对照；合成走廊与 160 px 缓冲区使 clean_holdout 每张图都有 GT 事件，图像级 148/148 不具区分度，详见 `docs/corridor_val_eval.json` 与在线报告 `/powerline/eval/`。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
 
@@ -44,7 +45,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 82 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 与 `docs/corridor_val_eval.json` 的汇总数字、6 个看板的 56 处本地链接、复核单台账导入/评估入口和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 86 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 与 `docs/corridor_val_eval.json`、`docs/cplid_robustness.json` 的汇总数字、7 个看板的 60 处本地链接、复核单台账导入/评估入口和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -66,7 +67,7 @@ bash scripts/rebuild_demos.sh
 python3 scripts/check_demo_artifacts.py
 ```
 
-该脚本校验五个演示 JSON 与 `docs/corridor_val_eval.json` 的关键汇总、6 个看板（含评估页）的 56 处本地链接、复核单台账导入/评估入口、走廊评估泄漏切片计数（548/300/100/148）、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
+该脚本校验五个演示 JSON 与 `docs/corridor_val_eval.json`、`docs/cplid_robustness.json` 的关键汇总、7 个看板（含评估页与鲁棒性页）的 60 处本地链接、复核单台账导入/评估入口、走廊评估泄漏切片计数（548/300/100/148）、鲁棒性 9 种扰动与 clean 基线（48/50、0/120、48 TP + 1 FP + 2 FN）、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -126,7 +127,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 82/82 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5 + 轨道 A 服务 8 + 服务基准 3 + ONNX 辅助 4 + 走廊评估 5） |
+| 单测 | 86/86 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5 + 轨道 A 服务 8 + 服务基准 3 + ONNX 辅助 4 + 走廊评估 5 + 轨道 B 鲁棒性 4） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -196,6 +197,34 @@ python3 eval_cplid_onnx.py --onnx <ONNX_OUT> --data <DATA_YAML>
 python3 verify_onnx_batch.py --onnx <ONNX_OUT> --images-dir <VAL_IMAGES_DIR> --labels-dir <VAL_LABELS_DIR>
 python3 benchmark_cplid_onnx.py --onnx <ONNX_OUT> --images <VAL_IMAGES_DIR>
 ```
+
+### 轨道 B 鲁棒性压力测试（9 种合成退化 × 170 张 CPLID val，实验评估）
+
+`evaluate_insulator_robustness.py` 在完整 CPLID val（50 张缺陷图 + 120 张正常图）上固定 ONNX 运行点（640 输入、conf 0.35、critical_conf 0.50、NMS IoU 0.7），对图像施加 9 种可复现合成退化后逐张推理；缺陷框与 50 个 GT defect 框按 IoU 0.5 贪心匹配。结果写入 `docs/cplid_robustness.json`，在线页 `/powerline/robustness/`（静态自包含，无外链）。
+
+| 条件 | 缺陷图召回 | 正常图误报 | 预测 defect 框 | 框 TP / FP / FN | 框 P / R / F1 |
+|---|---:|---:|---:|---:|---:|
+| clean（基线） | 48/50 · 0.960 | 0/120 | 49 | 48 / 1 / 2 | 0.980 / 0.960 / 0.970 |
+| 亮度 ×0.65 | 49/50 · 0.980 | 0/120 | 50 | 49 / 1 / 1 | 0.980 / 0.980 / 0.980 |
+| 亮度 ×1.35 | 48/50 · 0.960 | 0/120 | 48 | 48 / 0 / 2 | 1.000 / 0.960 / 0.980 |
+| 对比度 ×0.60 | 47/50 · 0.940 | 0/120 | 47 | 47 / 0 / 3 | 1.000 / 0.940 / 0.969 |
+| 高斯模糊 σ=1.0 | 49/50 · 0.980 | 0/120 | 50 | 49 / 1 / 1 | 0.980 / 0.980 / 0.980 |
+| 高斯模糊 σ=2.0 | **46/50 · 0.920** | 0/120 | 46 | 46 / 0 / 4 | 1.000 / 0.920 / 0.958 |
+| JPEG Q=30 | 48/50 · 0.960 | 0/120 | 51 | 48 / 3 / 2 | 0.941 / 0.960 / **0.951** |
+| 降采样 0.5× 再放大 | 49/50 · 0.980 | 0/120 | 50 | 49 / 1 / 1 | 0.980 / 0.980 / 0.980 |
+| 高斯噪声 σ=12 | 48/50 · 0.960 | 0/120 | 49 | 48 / 1 / 2 | 0.980 / 0.960 / 0.970 |
+
+- clean 基线漏检 `036/055`、FP 来自 `018` 多 1 框，与 `docs/cplid_onnx_val_batch.json` 的运行点核对一致；`036` 几乎在所有扰动下仍被漏检，σ=2 模糊下额外漏检 `022/174/211`，JPEG Q30 下额外漏检 `164`、并新增 2 个 FP。
+- 9 个条件下 120 张正常图均未出现任何 defect 候选（0 误报）；但样本量只有 50 张缺陷图，且部分退化（亮度下降、σ=1 模糊）在本批图上的召回反而略高，说明**不能从一次小样本测试外推“鲁棒性已达标”**，也不据此调大/调小运行点。
+- 实测耗时（4 vCPU 主机 CPU，ONNX Runtime 单进程，包含读图/扰动生成/推理）：加载 0.16 s，9 个条件合计 120.4 s（噪声条件 33.0 s，其余每条件约 10–12 s）；仅记录，不作时延 SLA。
+- **边界**：所有扰动都是同一批 CPLID 验证图上的合成图像退化，不是现场雨雾/反光/跨相机数据，也没有在扰动数据上微调；CPLID 缺陷含合成/扩增样本，不能代表现场泛化，所有结果仍要求人工复核。
+
+```bash
+python3 evaluate_insulator_robustness.py --onnx <CPLID_ONNX> --out docs/cplid_robustness.json
+python3 build_insulator_robustness_report.py --report docs/cplid_robustness.json --out-dir demo/sortie_report/robustness
+```
+
+![轨道 B 绝缘子鲁棒性压力测试](demo/sortie_report/robustness/dashboard_screenshot.png)
 
 ## 统一复核单（两轨汇总演示）
 
@@ -381,6 +410,8 @@ powerline-inspection/
 ├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
 ├── verify_onnx_batch.py          # 轨道 B：ONNX 完整验证集批量运行点核对
 ├── benchmark_cplid_onnx.py       # 轨道 B：ONNX 主机 CPU 延迟基准
+├── evaluate_insulator_robustness.py  # 轨道 B：合成退化鲁棒性评估（170 张 × 9 条件）
+├── build_insulator_robustness_report.py  # 轨道 B：鲁棒性自包含报告页生成
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
 │   ├── sample_road*.jpg          # VisDrone 公开样例（学术用途）
@@ -394,10 +425,12 @@ powerline-inspection/
 │   ├── sequence/                 # 多帧时序聚合输出 + 时间线看板
 │   ├── failure_cases/            # 036/055 漏检、018 多框的 GT 叠加图与页面
 │   └── sortie_report/            # 两轨汇总的统一复核单（HTML + JSON + 截图）
-│       └── eval/                 # 轨道 A 评估报告页 + corridor_val_eval.json + 截图
+│       ├── eval/                 # 轨道 A 评估报告页 + corridor_val_eval.json + 截图
+│       └── robustness/           # 轨道 B 鲁棒性报告页 + cplid_robustness.json + 截图
 ├── powerline_inspect/
 │   ├── rules.py                  # 走廊外部隐患确定性分级规则
 │   ├── corridor_eval.py          # 轨道 A 评估纯函数：标签解析、贪心匹配、101 点 AP、走廊事件匹配
+│   ├── robustness.py             # 轨道 B 鲁棒性：确定性合成退化、图像/缺陷框指标汇总
 │   ├── inference.py              # 推理、标注与单图报告（支持复用模型；.onnx 自动走 OnnxYoloModel）
 │   ├── onnx_model.py             # 轻量 YOLO11 ONNX Runtime 封装（letterbox/解码/分类别 NMS）
 │   ├── batch.py                  # 轨道 A 批处理汇总、CSV 与 HTML 看板渲染
@@ -410,9 +443,9 @@ powerline-inspection/
 │   ├── service_bench.py          # 服务基准：最近秩百分位、请求体构造、并发统计
 │   └── sortie.py                 # 统一复核队列、汇总 JSON 与 HTML 渲染
 ├── scripts/
-│   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
+│   ├── rebuild_demos.sh          # 一键重建演示产物与评估/鲁棒性页（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 82 项单测（无需加载权重）
+├── tests/                        # 86 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
@@ -421,6 +454,7 @@ powerline-inspection/
     ├── cplid_val_batch.json      # 轨道 B 170 张验证集批量巡检核对
     ├── cplid_onnx_val.json       # 轨道 B ONNX 全验证集精度核对
     ├── cplid_onnx_val_batch.json # 轨道 B ONNX 170 张批量运行点核对
+    ├── cplid_robustness.json     # 轨道 B 9 种合成退化 × 170 张鲁棒性压力测试
     ├── cplid_onnx_bench.json     # 轨道 B ONNX 主机 CPU 延迟基准
     ├── cplid_onnx_export.json    # 轨道 B ONNX 导出元信息
     ├── service_bench.json        # 双轨服务 1/2/4 并发延迟与吞吐实测（4 vCPU 主机 CPU）

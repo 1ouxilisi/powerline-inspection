@@ -65,7 +65,8 @@ def main() -> None:
     links = 0
     for page in ["demo/batch/index.html", "demo/insulator_batch/index.html",
                  "demo/sequence/index.html", "demo/sortie_report/index.html",
-                 "demo/failure_cases/index.html", "demo/sortie_report/eval/index.html"]:
+                 "demo/failure_cases/index.html", "demo/sortie_report/eval/index.html",
+                 "demo/sortie_report/robustness/index.html"]:
         p = ROOT / page
         assert p.is_file(), f"missing {page}"
         links += check_html_links(p)
@@ -92,9 +93,33 @@ def main() -> None:
         assert clean["corridor_events"]["tp"] > 0
         assert clean["operating_point"]["precision"] > 0
     eval_html = (ROOT / "demo/sortie_report/eval/index.html").read_text(encoding="utf-8")
-    for needle in ["clean_holdout", "泄漏审计", "train_seen", "走廊事件 F1", "bicycle", "corridor_val_eval.json"]:
+    for needle in ["clean_holdout", "泄漏审计", "train_seen", "走廊事件 F1", "bicycle", "corridor_val_eval.json",
+                   "../robustness/index.html"]:
         assert needle in eval_html, f"corridor eval html missing {needle!r}"
     assert not re.search(r'src="(?:https?:)?//', eval_html), "corridor eval page should not hotlink resources"
+
+    rob = load("docs/cplid_robustness.json")
+    assert rob["report_type"] == "insulator_robustness"
+    assert rob["dataset"]["images"] == 170
+    assert rob["dataset"]["defect_images"] == 50 and rob["dataset"]["normal_images"] == 120
+    assert rob["config"]["conf"] == 0.35 and rob["config"]["imgsz"] == 640
+    conds = {c["id"]: c for c in rob["conditions"]}
+    assert list(conds)[0] == "clean" and len(conds) >= 9
+    clean = conds["clean"]
+    assert clean["defect_images_flagged"] == 48 and clean["missed_defect_images"] == ["036", "055"]
+    assert clean["normal_images_flagged"] == 0
+    assert clean["box_tp"] == 48 and clean["box_fp"] == 1 and clean["box_fn"] == 2
+    for c in rob["conditions"]:
+        if c["id"] != "clean":
+            assert set(c["delta_vs_clean"]) >= {"defect_image_recall", "box_f1", "normal_images_flagged"}
+    assert "delta_vs_clean" not in clean
+    assert rob["timing"]["by_condition_seconds"].keys() == conds.keys()
+    assert rob["human_review_required"] is True
+    assert len(rob["limitations"]) >= 4
+    rob_html = (ROOT / "demo/sortie_report/robustness/index.html").read_text(encoding="utf-8")
+    for needle in ["合成图像退化", "clean", "036, 055", "cplid_robustness.json", "../eval/index.html", "../index.html"]:
+        assert needle in rob_html, f"robustness html missing {needle!r}"
+    assert not re.search(r'src="(?:https?:)?//', rob_html), "robustness page should not hotlink resources"
 
     bench = load("docs/cplid_onnx_bench.json")
     assert bench["input"] == "1x3x640x640"
@@ -151,7 +176,7 @@ def main() -> None:
     assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
     assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]
     assert [x["gt_defect_boxes"] for x in fail["items"]] == [1, 1, 1]
-    print(f"demo artifacts OK: 6 dashboards, {links} local links, totals match, one-pager 1 page")
+    print(f"demo artifacts OK: 7 dashboards, {links} local links, totals match, one-pager 1 page")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键重建演示产物：走廊批处理、绝缘子批处理、多帧时序、统一复核单、评估报告页（若 docs/corridor_val_eval.json 存在）。
+# 一键重建演示产物：走廊批处理、绝缘子批处理、多帧时序、统一复核单、评估报告页（若 docs/corridor_val_eval.json 存在）、鲁棒性报告页（若 docs/cplid_robustness.json 存在）。
 # 需要两个本地权重（不入库），可通过环境变量覆盖：
 #   UAV_WEIGHTS         轨道 A YOLO11n VisDrone 权重
 #   CPLID_WEIGHTS       轨道 B CPLID 微调权重
@@ -19,14 +19,14 @@ done
 if [[ ! -d "$CPLID_IMAGES_DIR" ]]; then echo "missing CPLID images dir: $CPLID_IMAGES_DIR" >&2; exit 1; fi
 
 mkdir -p "$OUT_ROOT"
-echo "[1/4] track A corridor batch"
+echo "[1/6] track A corridor batch"
 python3 inspect_batch.py \
   --manifest demo/batch_manifest.json \
   --weights "$UAV_WEIGHTS" \
   --out-dir "$OUT_ROOT/batch" \
   --imgsz 960
 
-echo "[2/4] track B insulator batch (5 demo images)"
+echo "[2/6] track B insulator batch (5 demo images)"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 for stem in 000 010 123 0071 0094; do
@@ -41,14 +41,14 @@ python3 inspect_insulator_batch.py \
   --name cplid_demo_5_images \
   --imgsz 640 --conf 0.35
 
-echo "[3/4] track A multi-frame sequence"
+echo "[3/6] track A multi-frame sequence"
 python3 inspect_sequence.py \
   --manifest demo/sequence_manifest.json \
   --weights "$UAV_WEIGHTS" \
   --out-dir "$OUT_ROOT/sequence" \
   --imgsz 960
 
-echo "[4/4] unified sortie review"
+echo "[4/6] unified sortie review"
 FAILURE_ARGS=()
 if [[ -f "$OUT_ROOT/failure_cases/index.html" ]]; then
   FAILURE_ARGS=(--failure-gallery "$OUT_ROOT/failure_cases/index.html")
@@ -62,10 +62,17 @@ python3 build_sortie_report.py \
   --name demo_sortie --max-each 4
 
 if [[ -f docs/corridor_val_eval.json ]]; then
-  echo "[5/5] corridor eval report"
+  echo "[5/6] corridor eval report"
   python3 build_corridor_eval_report.py \
     --report docs/corridor_val_eval.json \
     --out-dir "$OUT_ROOT/sortie_report/eval"
+fi
+
+if [[ -f docs/cplid_robustness.json ]]; then
+  echo "[6/6] insulator robustness report"
+  python3 build_insulator_robustness_report.py \
+    --report docs/cplid_robustness.json \
+    --out-dir "$OUT_ROOT/sortie_report/robustness"
 fi
 
 echo "done: $OUT_ROOT"

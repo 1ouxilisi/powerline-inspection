@@ -8,7 +8,7 @@
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;background:#efece5}
   body{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
-  .page{width:210mm;min-height:297mm;margin:0 auto;background:var(--bg);padding:12mm 14mm 10mm}
+  .page{width:210mm;min-height:297mm;margin:0 auto;background:var(--bg);padding:12mm 14mm 7mm}
   h1,h2,h3{margin:0;font-family:"Noto Serif CJK SC","Songti SC",serif}
   .top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:2.8mm}
   .name{font-family:"Noto Serif CJK SC",serif;font-size:16.5pt;font-weight:600}
@@ -36,7 +36,7 @@
   .evidence ul{padding-left:4mm;margin:0}
   .links a{color:#17140f;text-decoration:none;border-bottom:1px solid rgba(166,61,31,.35)}
   .kicker{font-family:"Noto Sans Mono",monospace;font-size:7.2pt;color:var(--muted);letter-spacing:.08em;margin-bottom:1.3mm}
-  .foot{margin-top:4mm;border-top:1.5px solid var(--ink);padding-top:1.6mm;display:flex;justify-content:space-between;font-size:7.5pt;color:var(--muted)}
+  .foot{margin-top:2.5mm;border-top:1.5px solid var(--ink);padding-top:1.6mm;display:flex;justify-content:space-between;font-size:7.5pt;color:var(--muted)}
   @page{size:A4;margin:0}
   @media print{html,body{background:#fff}.page{margin:0}}
 </style>
@@ -73,9 +73,9 @@
       <ul>
         <li><b>数据：</b>公开 CPLID 848 张（600 正常 + 248 含缺陷），按 normal / defect 分层切分 <span class="num">678 训练 / 170 验证</span>；缺陷部分含合成图像。</li>
         <li><b>训练：</b>YOLO11n，640 输入，4 vCPU 训练 6 轮约 14 分钟；验证集 <span class="num">mAP50 0.961 / mAP50-95 0.709</span>。</li>
-        <li><b>运行点：</b>扫描后选 640 / conf 0.35：50 张缺陷图检出 <span class="num">48 张</span>；170 张批量核对（PyTorch / ONNX 一致）：<span class="num">48/50 缺陷图、120 正常图 0 误报</span>，49 个 defect 框 = 48 TP + 1 FP。已导出 ONNX 10.1 MB，全验证集 mAP50 <span class="num">0.962</span> 与 PyTorch 持平，主机 CPU 4 线程单张 <span class="num">59.5 ms</span>（非边缘设备实测）。</li>
+        <li><b>运行点：</b>扫描后选 640 / conf 0.35：50 张缺陷图检出 <span class="num">48 张</span>；170 张批量核对（PyTorch / ONNX 一致）：<span class="num">48/50 缺陷图、120 正常图 0 误报</span>，49 个 defect 框 = 48 TP + 1 FP。已导出 ONNX 10.1 MB，全验证集 mAP50 <span class="num">0.962</span> 与 PyTorch 持平，主机 CPU 4 线程单张 <span class="num">59.5 ms</span>（非边缘设备实测）。退化压力测试：最差召回 <span class="num">46/50</span>、正常图 0 误报，JPEG Q30 框 F1 <span class="num">0.951</span>。</li>
       </ul>
-      <div class="boundary">边界：验证集仅 170 张且含合成缺陷，不能代表现场泛化精度；960 输入误报增加已如实记录；2×2 切片融合实验同验证集 50/50、0 FP，但 overlap 敏感且无独立测试集，仅作实验分支。</div>
+      <div class="boundary">边界：验证集仅 170 张且含合成缺陷，不能代表现场泛化精度；960 输入误报增加已如实记录；2×2 切片融合实验 50/50、0 FP，但 overlap 敏感且无独立测试集，仅作实验分支。</div>
     </div>
   </div>
 
@@ -96,7 +96,7 @@
       <div class="kicker">EVIDENCE &amp; REPRODUCIBILITY</div>
       <h2>可核验证据</h2>
       <ul>
-        <li><b>代码与文档：</b>82 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描 JSON、170 张验证集批量核对 JSON、ONNX 主机 CPU 基准 JSON 均在仓库中。</li>
+        <li><b>代码与文档：</b>86 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描与批量核对 JSON、ONNX 基准、鲁棒性 JSON 均在仓库中。</li>
         <li><b>可调用服务与复核：</b>本地 HTTP 服务（绝缘子上传页 + 单图/ZIP 批量 API；双轨入口另含轨道 A 走廊页面/单图与 ZIP 批量接口，轨道 A 亦可选 ONNX 权重；共享单进程复核台账，可落 JSON/导出）；另附主机 CPU 上 1/2/4 并发延迟基准（并发只小幅提吞吐、尾延迟上升）；统一复核队列支持浏览器本地标记、导出，并可导入本地服务导出台账 JSON（示例 5 条，按 track:id 去重，仅当前浏览器内展示，不上传、不写回）；轨道 A 走廊代理评估（548 张泄漏审计，留出 148 张）：PT mAP50 0.268 / 事件 F1 0.503，ONNX 0.273 / 0.505（合成代理，非现场）；可进入 3 个已知失败样例（036/055 漏检、018 多框，叠加 GT 框）。</li>
         <li><b>复现口径：</b>权重与完整数据集不入库，仅保留 8 张演示标注图（5 张批量演示 + 3 张失败样例）；训练、评测、批量巡检和复核单生成脚本全部可执行。</li>
       </ul>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>绝缘子鲁棒性压力测试 · powerline-inspection</title>
+<style>
+  :root { --bg:#0b1017; --panel:#111924; --line:#1e2b3a; --text:#e6edf5; --muted:#8fa1b7;
+    --ok:#30d18b; --warn:#ffa13d; --crit:#ff6b6b; --info:#58c4ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.6; }
+  .wrap { max-width:1240px; margin:0 auto; padding:30px 22px 46px; }
+  .eyebrow { color:var(--warn); letter-spacing:.14em; text-transform:uppercase; font-size:11px; font-weight:700; }
+  h1 { font-size:27px; margin:6px 0 4px; }
+  h2 { font-size:16px; margin:24px 0 10px; }
+  .sub { color:var(--muted); font-size:12px; }
+  .banner { background:rgba(255,161,61,.10); border:1px solid rgba(255,161,61,.35); color:#ffd8a8;
+    padding:10px 13px; border-radius:10px; font-size:12px; margin:14px 0 16px; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card .k { color:var(--muted); font-size:11px; }
+  .card .v { font-size:23px; font-weight:800; margin:2px 0; }
+  .muted { color:var(--muted); font-size:11px; }
+  .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; min-width:760px; font-size:12px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  thead th { color:#b7c7dc; font-size:11px; background:rgba(255,255,255,.02); }
+  tbody th { color:#c9d7e7; font-weight:600; }
+  tr.hl td, tr.hl th { background:rgba(48,209,139,.07); }
+  .controls { display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; font-size:12px; }
+  .controls a { color:var(--info); text-decoration:none; }
+  ul.lim { margin:0; padding-left:18px; color:#c2d0e0; font-size:12px; }
+  ul.lim li { margin:4px 0; }
+  footer { color:var(--muted); font-size:11px; margin-top:22px; line-height:1.7; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px; color:#bfe9ff; }
+  @media (max-width:760px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Powerline Inspection · Track B Robustness</div>
+  <h1>轨道 B 绝缘子鲁棒性压力测试 · CPLID val</h1>
+  <div class="sub">模型：cplid_y11n_640.onnx（onnxruntime (CPU)） · 图像 170 张（缺陷 50 / 正常 120） · GT defect 框 50 · 生成 2026-12-23T16:49:29</div>
+
+  <div class="banner"><b>口径先说清：</b>这是在同一批 CPLID val 图像上施加可复现的<b>合成图像退化</b>，固定运行点 imgsz 640 / conf 0.35 / critical_conf 0.5 观察敏感度。不是现场雨雾/跨相机数据，没有做扰动训练；CPLID 缺陷部分含合成/扩增样本，样本量小，所有结果仍需人工复核，不构成现场泛化或生产验收。</div>
+
+  <div class="cards"><div class='card'><div class='k'>clean 缺陷图召回</div><div class='v'>48/50</div><div class='muted'>96.0% · 每张缺陷图至少 1 个 defect 候选</div></div><div class='card'><div class='k'>clean 正常图误报</div><div class='v'>0/120</div><div class='muted'>正常图出现任意 defect 候选即计误报</div></div><div class='card'><div class='k'>clean 缺陷框 F1</div><div class='v'>0.970</div><div class='muted'>P 0.980 / R 0.960 · IoU 0.5</div></div><div class='card'><div class='k'>最差召回 / 最差 F1</div><div class='v'>高斯模糊 σ=2.0 · 92.0%</div><div class='muted'>最差 F1：JPEG 压缩 Q=30 · 0.951；最差误报：亮度 ×0.65 · 0 张</div></div></div>
+
+  <h2>各扰动条件结果（同一 170 张图；Δ 列相对 clean）</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>条件</th><th>缺陷图召回</th><th>正常图误报</th><th>预测 defect 框</th><th>框 TP / FP / FN</th><th>框 P / R / F1</th><th>Δ 召回 / Δ F1</th></tr></thead>
+    <tbody><tr class="hl"><th>原图基线<br><span class='muted'><code>clean</code> · 不做任何扰动，作为对照</span></th><td>48/50<br><span class='muted'>96.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>49<br><span class='muted'>critical 47</span></td><td>48 / 1 / 2</td><td>0.980 / 0.960 / <b>0.970</b></td><td>基线<br><span class='muted'>—</span></td></tr><tr><th>亮度 ×0.65<br><span class='muted'><code>brightness_down</code> · 整体压暗，模拟阴影/欠曝</span></th><td>49/50<br><span class='muted'>98.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>50<br><span class='muted'>critical 47</span></td><td>49 / 1 / 1</td><td>0.980 / 0.980 / <b>0.980</b></td><td>+0.020<br><span class='muted'>+0.010</span></td></tr><tr><th>亮度 ×1.35<br><span class='muted'><code>brightness_up</code> · 整体提亮，模拟过曝/反光</span></th><td>48/50<br><span class='muted'>96.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>48<br><span class='muted'>critical 44</span></td><td>48 / 0 / 2</td><td>1.000 / 0.960 / <b>0.980</b></td><td>+0.000<br><span class='muted'>+0.010</span></td></tr><tr><th>对比度 ×0.60<br><span class='muted'><code>contrast_down</code> · 以灰度均值 128 为中心压缩对比度，模拟雾霾/低反差</span></th><td>47/50<br><span class='muted'>94.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>47<br><span class='muted'>critical 45</span></td><td>47 / 0 / 3</td><td>1.000 / 0.940 / <b>0.969</b></td><td>-0.020<br><span class='muted'>-0.001</span></td></tr><tr><th>高斯模糊 σ=1.0<br><span class='muted'><code>blur_sigma1</code> · 5×5 高斯核，模拟轻度失焦/抖动</span></th><td>49/50<br><span class='muted'>98.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>50<br><span class='muted'>critical 47</span></td><td>49 / 1 / 1</td><td>0.980 / 0.980 / <b>0.980</b></td><td>+0.020<br><span class='muted'>+0.010</span></td></tr><tr><th>高斯模糊 σ=2.0<br><span class='muted'><code>blur_sigma2</code> · 9×9 高斯核，模拟较强失焦/抖动</span></th><td>46/50<br><span class='muted'>92.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>46<br><span class='muted'>critical 46</span></td><td>46 / 0 / 4</td><td>1.000 / 0.920 / <b>0.958</b></td><td>-0.040<br><span class='muted'>-0.011</span></td></tr><tr><th>JPEG 压缩 Q=30<br><span class='muted'><code>jpeg_q30</code> · 重编码为 JPEG 质量 30 再解码，模拟回传压缩</span></th><td>48/50<br><span class='muted'>96.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>51<br><span class='muted'>critical 49</span></td><td>48 / 3 / 2</td><td>0.941 / 0.960 / <b>0.951</b></td><td>+0.000<br><span class='muted'>-0.019</span></td></tr><tr><th>降采样 0.5× 再放大<br><span class='muted'><code>downscale_half</code> · 先缩到原分辨率一半再双线性放大，模拟远距/低清</span></th><td>49/50<br><span class='muted'>98.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>50<br><span class='muted'>critical 47</span></td><td>49 / 1 / 1</td><td>0.980 / 0.980 / <b>0.980</b></td><td>+0.020<br><span class='muted'>+0.010</span></td></tr><tr><th>高斯噪声 σ=12<br><span class='muted'><code>noise_sigma12</code> · 零均值高斯噪声，模拟传感器噪声</span></th><td>48/50<br><span class='muted'>96.0%</span></td><td>0/120<br><span class='muted'>0.0%</span></td><td>49<br><span class='muted'>critical 43</span></td><td>48 / 1 / 2</td><td>0.980 / 0.960 / <b>0.970</b></td><td>+0.000<br><span class='muted'>+0.000</span></td></tr></tbody>
+  </table></div>
+  <p class="muted">图像级召回 = 至少出现 1 个 defect 候选的缺陷图数 / 50；正常图误报 = 至少出现 1 个 defect 候选的正常图数 / 120；框级 P/R/F1 按 defect 类别做 IoU 0.5 贪心匹配（预测框先经过 conf 0.35 过滤与 NMS IoU 0.7）。</p>
+
+  <h2>漏检与误报明细</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>条件</th><th>漏检缺陷图 ID</th><th>误报正常图 ID</th><th>平均 insulator 串数</th></tr></thead>
+    <tbody><tr><th>原图基线</th><td>036, 055</td><td>无</td><td>1.70</td></tr><tr><th>亮度 ×0.65</th><td>036</td><td>无</td><td>1.68</td></tr><tr><th>亮度 ×1.35</th><td>036, 055</td><td>无</td><td>1.68</td></tr><tr><th>对比度 ×0.60</th><td>036, 055, 164</td><td>无</td><td>1.68</td></tr><tr><th>高斯模糊 σ=1.0</th><td>036</td><td>无</td><td>1.68</td></tr><tr><th>高斯模糊 σ=2.0</th><td>022, 036, 174, 211</td><td>无</td><td>1.48</td></tr><tr><th>JPEG 压缩 Q=30</th><td>036, 164</td><td>无</td><td>1.66</td></tr><tr><th>降采样 0.5× 再放大</th><td>036</td><td>无</td><td>1.68</td></tr><tr><th>高斯噪声 σ=12</th><td>036, 164</td><td>无</td><td>1.69</td></tr></tbody>
+  </table></div>
+
+  <h2>协议、模型与复现</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>项</th><th>值</th></tr></thead>
+    <tbody>
+      <tr><th>运行点</th><td>imgsz 640、conf 0.35、critical_conf 0.5、NMS IoU 0.7、缺陷框匹配 IoU 0.5</td></tr>
+      <tr><th>扰动条件（确定性 seed=20261223）</th><td>clean（原图基线）；brightness_down（亮度 ×0.65）；brightness_up（亮度 ×1.35）；contrast_down（对比度 ×0.60）；blur_sigma1（高斯模糊 σ=1.0）；blur_sigma2（高斯模糊 σ=2.0）；jpeg_q30（JPEG 压缩 Q=30）；downscale_half（降采样 0.5× 再放大）；noise_sigma12（高斯噪声 σ=12）</td></tr>
+      <tr><th>权重</th><td>cplid_y11n_640.onnx · SHA256 <code>5f11d9d062b54e67…</code></td></tr>
+      <tr><th>数据来源</th><td>CPLID val（本地 YOLO-format 划分：50 张缺陷图 + 120 张正常图）；CPLID 缺陷部分含合成/扩增样本；本测试复用同一批验证图做合成图像退化。</td></tr>
+      <tr><th>耗时（4 vCPU 主机 CPU，ONNX Runtime 单进程）</th><td>加载 0.156 s；推理合计 120.399 s。包含读图、扰动生成、ONNX 推理与结果累计的墙钟（4 vCPU 主机 CPU，ONNX Runtime 单进程，其中噪声条件的高斯噪声生成占一定时间）；不同负载下会波动，不作时延 SLA 结论。</td></tr>
+      <tr><th>复现命令</th><td><code>python3 evaluate_insulator_robustness.py --onnx &lt;cplid_y11n_640.onnx&gt; --out docs/cplid_robustness.json</code>；随后 <code>python3 build_insulator_robustness_report.py</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>逐条件耗时（仅记录，不作时延 SLA）</h2>
+  <div class="table-wrap"><table><thead><tr><th>条件</th><th>墙钟耗时</th></tr></thead><tbody><tr><th>原图基线 <span class='muted'><code>clean</code></span></th><td>11.346 s</td></tr><tr><th>亮度 ×0.65 <span class='muted'><code>brightness_down</code></span></th><td>10.171 s</td></tr><tr><th>亮度 ×1.35 <span class='muted'><code>brightness_up</code></span></th><td>10.2 s</td></tr><tr><th>对比度 ×0.60 <span class='muted'><code>contrast_down</code></span></th><td>10.924 s</td></tr><tr><th>高斯模糊 σ=1.0 <span class='muted'><code>blur_sigma1</code></span></th><td>10.84 s</td></tr><tr><th>高斯模糊 σ=2.0 <span class='muted'><code>blur_sigma2</code></span></th><td>11.59 s</td></tr><tr><th>JPEG 压缩 Q=30 <span class='muted'><code>jpeg_q30</code></span></th><td>11.402 s</td></tr><tr><th>降采样 0.5× 再放大 <span class='muted'><code>downscale_half</code></span></th><td>10.878 s</td></tr><tr><th>高斯噪声 σ=12 <span class='muted'><code>noise_sigma12</code></span></th><td>33.048 s</td></tr></tbody></table></div>
+
+  <h2>局限与不声称</h2>
+  <ul class="lim"><li>所有扰动均为对同一批 CPLID 验证图的合成图像退化，不是现场雨雾/高反光/不同相机数据。</li><li>未在扰动数据上微调模型；指标反映固定运行点 conf=0.35 对退化的敏感度。</li><li>缺陷框级 TP/FP/FN 采用 IoU 0.5 贪心匹配；图像级正常图误报只统计是否出现任意 defect 预测。</li><li>CPLID 缺陷部分包含合成/真实混合图像，且样本量小（50 张缺陷图），不能代表现场泛化。</li><li>所有巡检结果均需人工复核；本报告不是生产验收或安全认证。</li></ul>
+
+  <div class="controls">
+    <a href="../eval/index.html">← 返回轨道 A 走廊评估</a>
+    <a href="../index.html">← 返回统一复核单</a>
+    <a href="cplid_robustness.json" download>下载鲁棒性 JSON</a>
+    <a href="https://github.com/1ouxilisi/powerline-inspection">GitHub 仓库 ↗</a>
+  </div>
+  <footer>本页由 <code>build_insulator_robustness_report.py</code> 从 <code>docs/cplid_robustness.json</code> 生成；页面无外部脚本/字体/图片。所有指标可在本地重跑，CPLID 图像不入库。</footer>
+</div>
+</body>
+</html>

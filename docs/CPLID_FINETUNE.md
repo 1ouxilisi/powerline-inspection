@@ -144,6 +144,28 @@ python3 inspect_insulator_batch.py \
 
 **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入图像解码、存储和告警上报；不能对外称“边缘端 60 ms 已部署”。
 
+### 合成扰动鲁棒性压力测试（实验评估）
+
+`evaluate_insulator_robustness.py` 在同一批 170 张 CPLID val（50 缺陷图 + 120 正常图）上固定 ONNX 运行点（640 输入、conf 0.35、critical_conf 0.50、NMS IoU 0.7），施加 9 种确定性合成退化（亮度 ×0.65/×1.35、对比度 ×0.60、高斯模糊 σ=1.0/2.0、JPEG Q30、0.5× 降采样再放大、σ=12 高斯噪声）后逐张推理；结果见 `docs/cplid_robustness.json`，在线报告页 `https://1ouxilisi.github.io/powerline/robustness/`。缺陷框与 50 个 GT defect 框做 IoU 0.5 贪心匹配。
+
+| 条件 | 缺陷图召回 | 正常图误报 | 预测 defect 框 | 框 TP / FP / FN | 框 F1 |
+|---|---:|---:|---:|---:|---:|
+| clean | 48/50 | 0/120 | 49 | 48 / 1 / 2 | 0.970 |
+| 亮度 ×0.65 / ×1.35 | 49/50 / 48/50 | 0/120 / 0/120 | 50 / 48 | 49/1/1 / 48/0/2 | 0.980 / 0.980 |
+| 对比度 ×0.60 | 47/50 | 0/120 | 47 | 47 / 0 / 3 | 0.969 |
+| 高斯模糊 σ=1.0 / σ=2.0 | 49/50 / **46/50** | 0/120 / 0/120 | 50 / 46 | 49/1/1 / 46/0/4 | 0.980 / 0.958 |
+| JPEG Q30 | 48/50 | 0/120 | 51 | 48 / 3 / 2 | **0.951** |
+| 降采样 0.5× 再放大 | 49/50 | 0/120 | 50 | 49 / 1 / 1 | 0.980 |
+| 高斯噪声 σ=12 | 48/50 | 0/120 | 49 | 48 / 1 / 2 | 0.970 |
+
+- 最差召回是 σ=2 模糊 46/50（漏检 `022/036/174/211`，`036` 在多数退化下仍漏检）；最差框 F1 是 JPEG Q30 0.951（多出 2 个 FP，漏检 `036/164`）；所有退化下正常图仍是 0 误报。部分退化（压暗、σ=1 模糊、降采样）召回略高于 clean，说明这批 50 张缺陷图上的波动不足以证明“鲁棒性达标”，不据此调参。
+- 耗时 4 vCPU 主机 CPU ONNX Runtime 单进程：加载 0.16 s，9 条件合计 120.4 s（含读图、扰动生成与推理；噪声条件 33.0 s）。**边界**：合成退化 + 同一批 CPLID 验证图 + 缺陷含合成样本，不是现场雨雾/反光/跨相机测试，也不是鲁棒性训练或生产验收。
+
+```bash
+python3 evaluate_insulator_robustness.py --onnx <CPLID_ONNX> --out docs/cplid_robustness.json
+python3 build_insulator_robustness_report.py --report docs/cplid_robustness.json --out-dir demo/sortie_report/robustness
+```
+
 ### 已知失败样例页
 
 `build_failure_gallery.py` 从完整验证集 ONNX 批量输出中抽取 3 个已知问题生成可复核页面（`demo/failure_cases/`）：`036`、`055` 漏检（真值 1 个 defect 框、模型 0 个），`018` 多框（真值 1 个、模型 2 个：0.86 critical + 0.39 warn）；在模型标注图上叠加青色 GT defect 框。说明小目标缺陷在 640 分辨率下仍会漏检，同一缺陷附近也可能重复出框；下一步可评估更高分辨率切片或难例重采样，但当前不为了 2 张图调参掩盖问题。
@@ -163,7 +185,7 @@ python3 build_failure_gallery.py \
 
 ### 本地 HTTP 推理服务
 
-`serve_insulator.py`（单轨）与 `serve_inspection.py`（双轨：本权重 + 轨道 A 走廊权重，共用复核台账）将同一权重封装为本地 HTTP 服务：`GET /` 上传页、`GET /health`、`POST /api/inspect`（图片二进制，返回 JSON + 标注图 Base64 + `review_id`），并提供 `POST /api/inspect_batch`（ZIP 内存解压逐张推理，上限 50 张 / 32 MB / 解压 128 MB，坏图记失败项，可选 `include_annotated=1` 返回标注图 ZIP）与单进程复核台账 `GET /api/reviews`、`POST /api/reviews/{id}/status`（`pending` / `verified` / `flagged` + 可选备注）与 `GET /api/reviews/export`（字段兼容统一复核单 `review_queue`）。传 `--review-log <json>` 时每次状态变更原子写盘、重启恢复，默认仅内存。用 ONNX 权重在 4 vCPU 主机 CPU 实测：`018.jpg` 2 个 defect、`036.jpg` 0 个 defect、`0071.jpg` 0 个 defect，非图片返回 400；口径与批量入口一致。浏览器与 `curl` 实测登记 4 条、标记 1 已复核 + 1 存疑、重启后恢复并导出 `totals = items 4 / pending 2 / verified 1 / flagged 1 / with_defect 2 / critical 2 / normal 2`。ZIP 批量实测（3 张验证图 + 坏图 + 文本 + `__MACOSX`）：`totals = images 4 / processed 3 / failed 1 / with_defect 1 / critical 1 / normal 2 / annotated_files 3`，`0071/018/036` 分别登记 `svc-0001/0002/0003`，坏图 `broken.jpg` 为 `invalid_image`，文本与 `__MACOSX` 被跳过。标准库实现，无鉴权/HTTPS/限流/并发队列/多用户工单，仅本地演示；接口与边界见 `docs/API_SERVICE.md`，`tests/test_service.py` 13 项、`tests/test_review_ledger.py` 6 项与 `tests/test_onnx_model.py` 4 项、`tests/test_service_bench.py` 3 项与 `tests/test_corridor_service.py` 8 项用假预测器覆盖，不依赖权重（项目共 82 项单测）。
+`serve_insulator.py`（单轨）与 `serve_inspection.py`（双轨：本权重 + 轨道 A 走廊权重，共用复核台账）将同一权重封装为本地 HTTP 服务：`GET /` 上传页、`GET /health`、`POST /api/inspect`（图片二进制，返回 JSON + 标注图 Base64 + `review_id`），并提供 `POST /api/inspect_batch`（ZIP 内存解压逐张推理，上限 50 张 / 32 MB / 解压 128 MB，坏图记失败项，可选 `include_annotated=1` 返回标注图 ZIP）与单进程复核台账 `GET /api/reviews`、`POST /api/reviews/{id}/status`（`pending` / `verified` / `flagged` + 可选备注）与 `GET /api/reviews/export`（字段兼容统一复核单 `review_queue`）。传 `--review-log <json>` 时每次状态变更原子写盘、重启恢复，默认仅内存。用 ONNX 权重在 4 vCPU 主机 CPU 实测：`018.jpg` 2 个 defect、`036.jpg` 0 个 defect、`0071.jpg` 0 个 defect，非图片返回 400；口径与批量入口一致。浏览器与 `curl` 实测登记 4 条、标记 1 已复核 + 1 存疑、重启后恢复并导出 `totals = items 4 / pending 2 / verified 1 / flagged 1 / with_defect 2 / critical 2 / normal 2`。ZIP 批量实测（3 张验证图 + 坏图 + 文本 + `__MACOSX`）：`totals = images 4 / processed 3 / failed 1 / with_defect 1 / critical 1 / normal 2 / annotated_files 3`，`0071/018/036` 分别登记 `svc-0001/0002/0003`，坏图 `broken.jpg` 为 `invalid_image`，文本与 `__MACOSX` 被跳过。标准库实现，无鉴权/HTTPS/限流/并发队列/多用户工单，仅本地演示；接口与边界见 `docs/API_SERVICE.md`，`tests/test_service.py` 13 项、`tests/test_review_ledger.py` 6 项与 `tests/test_onnx_model.py` 4 项、`tests/test_service_bench.py` 3 项与 `tests/test_corridor_service.py` 8 项用假预测器覆盖，不依赖权重（项目共 86 项单测）。
 
 ## 6. 局限与下一步
 

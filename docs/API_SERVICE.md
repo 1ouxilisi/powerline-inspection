@@ -238,9 +238,18 @@ python3 evaluate_corridor.py --images-dir <VisDrone_dataset>/images/val --labels
 python3 build_corridor_eval_report.py --report docs/corridor_val_eval.json --out-dir demo/sortie_report/eval
 ```
 
+## 轨道 B 鲁棒性压力测试（`evaluate_insulator_robustness.py`）
+
+在线报告页 `https://1ouxilisi.github.io/powerline/robustness/`，原始 JSON `docs/cplid_robustness.json`。在 CPLID val 170 张（50 缺陷图 + 120 正常图）上固定 ONNX 运行点 640 / conf 0.35 / critical_conf 0.50 / NMS IoU 0.7，对图像施加 9 种确定性合成退化（clean、亮度 ×0.65/×1.35、对比度 ×0.60、高斯模糊 σ=1.0/2.0、JPEG Q30、0.5× 降采样再放大、高斯噪声 σ=12），缺陷框与 50 个 GT defect 框做 IoU 0.5 贪心匹配。clean 基线 48/50 缺陷图、0/120 正常图误报、49 个预测 defect 框 = 48 TP + 1 FP + 2 FN（框 F1 0.970，漏检 036/055，FP 来自 018）；最差缺陷图召回为 σ=2 模糊 46/50（0.920，漏检 022/036/174/211），最差框 F1 为 JPEG Q30 0.951（48 TP / 3 FP / 2 FN）；9 个条件下正常图均 0 误报。耗时 4 vCPU 主机 CPU ONNX Runtime 单进程合计 120.4 s（含读图与扰动生成）。这是同一批验证图上的合成退化敏感度，不是现场雨雾/跨相机泛化，也不是鲁棒性训练；样本量小（50 张缺陷图），不能据此宣称鲁棒性达标或调整运行点。
+
+```bash
+python3 evaluate_insulator_robustness.py --onnx <cplid_y11n_640.onnx> --out docs/cplid_robustness.json
+python3 build_insulator_robustness_report.py --report docs/cplid_robustness.json --out-dir demo/sortie_report/robustness
+```
+
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）。项目共 82 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 86 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 
