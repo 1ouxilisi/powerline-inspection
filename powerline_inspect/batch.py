@@ -39,6 +39,10 @@ def build_batch_report(manifest_name: str, items: list[dict[str, Any]],
         totals["info"] += int(c.get("info", 0))
         if int(c.get("critical", 0)) > 0:
             images_with_critical += 1
+    modes = sorted({
+        str(i.get("corridor", {}).get("mode"))
+        for i in ordered if i.get("corridor", {}).get("mode")
+    })
     return {
         "project": "powerline-uav-inspection",
         "report_type": "batch",
@@ -46,6 +50,7 @@ def build_batch_report(manifest_name: str, items: list[dict[str, Any]],
         "generated_at": generated_at,
         "totals": totals,
         "images_with_critical": images_with_critical,
+        "corridor_modes": modes,
         "items": ordered,
         "human_review_required": True,
         "scope_note": (
@@ -60,7 +65,8 @@ def write_csv(path: str | Path, report: dict[str, Any]) -> None:
     fields = [
         "item_id", "line_id", "tower_span", "image", "total",
         "critical", "warn", "info", "max_level", "top_class",
-        "top_score", "annotated_image", "report_json",
+        "top_score", "corridor_mode", "gsd_cm_per_px", "buffer_m",
+        "annotated_image", "report_json",
     ]
     with Path(path).open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
@@ -80,6 +86,9 @@ def write_csv(path: str | Path, report: dict[str, Any]) -> None:
                 "max_level": s.get("max_level", "none"),
                 "top_class": top.get("class_name", ""),
                 "top_score": top.get("risk_score", ""),
+                "corridor_mode": item.get("corridor", {}).get("mode", ""),
+                "gsd_cm_per_px": item.get("corridor", {}).get("gsd_cm_per_px", ""),
+                "buffer_m": item.get("corridor", {}).get("buffer_m", ""),
                 "annotated_image": item.get("annotated_rel", ""),
                 "report_json": item.get("report_rel", ""),
             })
@@ -121,6 +130,8 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
             '</tr>'
         )
     rows_html = "\n".join(rows)
+    modes = report.get("corridor_modes") or []
+    mode_text = (" · 走廊模式：" + " / ".join(str(m) for m in modes)) if modes else ""
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -181,7 +192,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
   <header>
     <div class="kicker">Powerline Corridor Inspection · Batch Report</div>
     <h1>{html.escape(title)}</h1>
-    <p class="sub">生成时间：{html.escape(report["generated_at"])} · 规则：class_weight × confidence × proximity · 所有结果需人工复核</p>
+    <p class="sub">生成时间：{html.escape(report["generated_at"])} · 规则：class_weight × confidence × proximity{html.escape(mode_text)} · 所有结果需人工复核</p>
   </header>
 
   <div class="cards">

@@ -1,4 +1,4 @@
-﻿item_id,line_id,tower_span,image,total,critical,warn,info,max_level,top_class,top_score,annotated_image,report_json
-frame_02999,DEMO-LINE-01,001-002,sample_road.jpg,34,4,5,25,critical,car,81.2,items/frame_02999_annotated.jpg,items/frame_02999_report.json
-frame_03499,DEMO-LINE-01,002-003,sample_road_b.jpg,23,3,7,13,critical,car,77.0,items/frame_03499_annotated.jpg,items/frame_03499_report.json
-frame_03999,DEMO-LINE-01,003-004,sample_road_c.jpg,30,2,3,25,critical,car,80.1,items/frame_03999_annotated.jpg,items/frame_03999_report.json
+﻿item_id,line_id,tower_span,image,total,critical,warn,info,max_level,top_class,top_score,corridor_mode,gsd_cm_per_px,buffer_m,annotated_image,report_json
+frame_02999,DEMO-LINE-01,001-002,sample_road.jpg,32,4,3,25,critical,car,81.2,metric_gsd,5.0,8.0,items/frame_02999_annotated.jpg,items/frame_02999_report.json
+frame_03499,DEMO-LINE-01,002-003,sample_road_b.jpg,22,3,7,12,critical,car,77.0,metric_gsd,5.0,8.0,items/frame_03499_annotated.jpg,items/frame_03499_report.json
+frame_03999,DEMO-LINE-01,003-004,sample_road_c.jpg,30,2,3,25,critical,car,80.1,metric_gsd,5.0,8.0,items/frame_03999_annotated.jpg,items/frame_03999_report.json

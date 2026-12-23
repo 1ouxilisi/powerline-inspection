@@ -58,14 +58,14 @@
   <header>
     <div class="kicker">Powerline Corridor Inspection · Batch Report</div>
     <h1>电力走廊巡检批处理 · demo_sortie_3_frames</h1>
-    <p class="sub">生成时间：2026-12-23T11:39:49 · 规则：class_weight × confidence × proximity · 所有结果需人工复核</p>
+    <p class="sub">生成时间：2026-12-23T11:44:59 · 规则：class_weight × confidence × proximity · 走廊模式：metric_gsd · 所有结果需人工复核</p>
   </header>
 
   <div class="cards">
     <div class="card"><span class="label">巡检图片</span><span class="value">3</span><span class="hint">含严重风险 3 张</span></div>
-    <div class="card"><span class="label">命中事件</span><span class="value">87</span><span class="hint">已过滤走廊缓冲区外目标</span></div>
-    <div class="card"><span class="label">严重 / 关注</span><span class="value" style="color:var(--crit)">9 / 15</span><span class="hint">优先复核严重事件</span></div>
-    <div class="card"><span class="label">提示</span><span class="value" style="color:var(--info)">63</span><span class="hint">分数 &lt; 40</span></div>
+    <div class="card"><span class="label">命中事件</span><span class="value">84</span><span class="hint">已过滤走廊缓冲区外目标</span></div>
+    <div class="card"><span class="label">严重 / 关注</span><span class="value" style="color:var(--crit)">9 / 13</span><span class="hint">优先复核严重事件</span></div>
+    <div class="card"><span class="label">提示</span><span class="value" style="color:var(--info)">62</span><span class="hint">分数 &lt; 40</span></div>
   </div>
 
   <div class="warnbox">批处理演示沿用了 VisDrone 交通目标检测模型，仅验证“多图巡检 → 走廊外部隐患分级 → 风险排序 → 人工复核”链路，不代表电力设备本体缺陷检测或生产验收结论。</div>
@@ -77,8 +77,8 @@
         <th>严重 / 关注 / 提示</th><th>最高分事件</th><th>原始报告</th>
       </tr></thead>
       <tbody>
-<tr><td class="thumb-cell"><img class="thumb" loading="lazy" src="items/frame_02999_annotated.jpg" alt="frame_02999 标注图"></td><td><span class="mono">frame_02999</span><br><span class="muted">DEMO-LINE-01 / 001-002</span></td><td><span class="badge b-critical">严重</span></td><td><span class="num n-crit">4</span><span class="sep">/</span><span class="num n-warn">5</span><span class="sep">/</span><span class="num n-info">25</span></td><td><span class="top-cls">car</span><span class="top-score">81.2</span></td><td><a class="link" href="items/frame_02999_report.json">JSON</a></td></tr>
-<tr><td class="thumb-cell"><img class="thumb" loading="lazy" src="items/frame_03499_annotated.jpg" alt="frame_03499 标注图"></td><td><span class="mono">frame_03499</span><br><span class="muted">DEMO-LINE-01 / 002-003</span></td><td><span class="badge b-critical">严重</span></td><td><span class="num n-crit">3</span><span class="sep">/</span><span class="num n-warn">7</span><span class="sep">/</span><span class="num n-info">13</span></td><td><span class="top-cls">car</span><span class="top-score">77.0</span></td><td><a class="link" href="items/frame_03499_report.json">JSON</a></td></tr>
+<tr><td class="thumb-cell"><img class="thumb" loading="lazy" src="items/frame_02999_annotated.jpg" alt="frame_02999 标注图"></td><td><span class="mono">frame_02999</span><br><span class="muted">DEMO-LINE-01 / 001-002</span></td><td><span class="badge b-critical">严重</span></td><td><span class="num n-crit">4</span><span class="sep">/</span><span class="num n-warn">3</span><span class="sep">/</span><span class="num n-info">25</span></td><td><span class="top-cls">car</span><span class="top-score">81.2</span></td><td><a class="link" href="items/frame_02999_report.json">JSON</a></td></tr>
+<tr><td class="thumb-cell"><img class="thumb" loading="lazy" src="items/frame_03499_annotated.jpg" alt="frame_03499 标注图"></td><td><span class="mono">frame_03499</span><br><span class="muted">DEMO-LINE-01 / 002-003</span></td><td><span class="badge b-critical">严重</span></td><td><span class="num n-crit">3</span><span class="sep">/</span><span class="num n-warn">7</span><span class="sep">/</span><span class="num n-info">12</span></td><td><span class="top-cls">car</span><span class="top-score">77.0</span></td><td><a class="link" href="items/frame_03499_report.json">JSON</a></td></tr>
 <tr><td class="thumb-cell"><img class="thumb" loading="lazy" src="items/frame_03999_annotated.jpg" alt="frame_03999 标注图"></td><td><span class="mono">frame_03999</span><br><span class="muted">DEMO-LINE-01 / 003-004</span></td><td><span class="badge b-critical">严重</span></td><td><span class="num n-crit">2</span><span class="sep">/</span><span class="num n-warn">3</span><span class="sep">/</span><span class="num n-info">25</span></td><td><span class="top-cls">car</span><span class="top-score">80.1</span></td><td><a class="link" href="items/frame_03999_report.json">JSON</a></td></tr>
       </tbody>
     </table>

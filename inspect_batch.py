@@ -56,13 +56,16 @@ def _load_manifest(path: Path) -> tuple[str, list[dict]]:
             "image_path": str(image_path),
             "image_label": str(item["image"]),
             "corridor": _validate_polygon(item["corridor"]),
+            "gsd_cm_per_px": item.get("gsd_cm_per_px"),
+            "buffer_m": item.get("buffer_m"),
             "context": ctx,
         })
     return str(data.get("name", path.stem)), out
 
 
 def _load_dir(images_dir: Path, corridor_file: str, limit: int | None) -> tuple[str, list[dict]]:
-    corridor = load_corridor(corridor_file)["polygon"]
+    cfg = load_corridor(corridor_file)
+    corridor = cfg["polygon"]
     files = sorted(p for p in images_dir.rglob("*") if p.suffix.lower() in IMAGE_EXTS)
     if not files:
         raise ValueError(f"目录中没有图像: {images_dir}")
@@ -74,6 +77,8 @@ def _load_dir(images_dir: Path, corridor_file: str, limit: int | None) -> tuple[
             "image_path": str(p.resolve()),
             "image_label": str(p),
             "corridor": corridor,
+            "gsd_cm_per_px": cfg.get("gsd_cm_per_px"),
+            "buffer_m": cfg.get("buffer_m"),
             "context": {"source": images_dir.name},
         }
         for p in files
@@ -92,6 +97,10 @@ def main() -> int:
     ap.add_argument("--out-dir", default="demo/batch")
     ap.add_argument("--imgsz", type=int, default=960)
     ap.add_argument("--buffer-ratio", type=float, default=0.12)
+    ap.add_argument("--gsd-cm-per-px", type=float, default=None,
+                    help="可选：默认 GSD cm/px；manifest 条目可单独覆盖")
+    ap.add_argument("--buffer-m", type=float, default=None,
+                    help="GSD 模式默认缓冲区（米），默认 10")
     args = ap.parse_args()
 
     if args.manifest:
@@ -114,9 +123,22 @@ def main() -> int:
         if stem in used_stems:
             stem = f"{stem}_{idx:02d}"
         used_stems.add(stem)
+        gsd = item.get("gsd_cm_per_px")
+        if gsd is None:
+            gsd = args.gsd_cm_per_px
+        buffer_m = item.get("buffer_m")
+        if buffer_m is None:
+            buffer_m = args.buffer_m if args.buffer_m is not None else 10.0
+        if gsd is not None and float(gsd) <= 0:
+            raise ValueError(f"{item['id']} 的 gsd_cm_per_px 必须为正数")
+        if float(buffer_m) <= 0:
+            raise ValueError(f"{item['id']} 的 buffer_m 必须为正数")
         report = run_inspection(
             item["image_path"], args.weights, item["corridor"], str(items_dir),
             imgsz=args.imgsz, buffer_ratio=args.buffer_ratio,
+            buffer_m=float(buffer_m), gsd_cm_per_px=(
+                float(gsd) if gsd is not None else None
+            ),
             model=model, weights_name=weights_name, artifact_stem=stem,
             image_label=item["image_label"], context=item["context"],
         )
@@ -127,6 +149,7 @@ def main() -> int:
             "image": item["image_label"],
             "context": item["context"],
             "image_size": report["image_size"],
+            "corridor": report["corridor"],
             "summary": report["summary"],
             "annotated_rel": ann_rel,
             "report_rel": rep_rel,

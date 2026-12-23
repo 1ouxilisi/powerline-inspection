@@ -80,6 +80,8 @@ def evaluate_detections(
     height: int,
     *,
     buffer_ratio: float = 0.12,
+    buffer_m: float = 10.0,
+    gsd_cm_per_px: float | None = None,
     min_conf: float = DEFAULT_CONF,
     min_proximity: float = DEFAULT_MIN_PROXIMITY,
     critical: float = DEFAULT_CRITICAL_SCORE,
@@ -89,10 +91,20 @@ def evaluate_detections(
 
     detection 形如:
       {"class_name": "truck", "confidence": 0.71, "bbox": [x1,y1,x2,y2]}  # 像素坐标
+
+    传入 gsd_cm_per_px 时按米制缓冲区（buffer_m）计算；否则使用图像宽度比例
+    buffer_ratio 的归一化代理缓冲区。GSD 必须由调用方标定，本函数不做验证。
     """
     if width <= 0 or height <= 0:
         raise ValueError("width/height 必须为正数")
-    buffer_px = max(1.0, float(buffer_ratio) * float(width))
+    if gsd_cm_per_px is not None and float(gsd_cm_per_px) <= 0:
+        raise ValueError("gsd_cm_per_px 必须为正数")
+    if buffer_m <= 0:
+        raise ValueError("buffer_m 必须为正数")
+    if gsd_cm_per_px is not None:
+        buffer_px = max(1.0, float(buffer_m) * 100.0 / float(gsd_cm_per_px))
+    else:
+        buffer_px = max(1.0, float(buffer_ratio) * float(width))
     events: list[dict[str, Any]] = []
 
     for det in detections:
@@ -110,6 +122,7 @@ def evaluate_detections(
 
         if inside:
             proximity = 1.0
+            edge_dist_px = 0.0
         else:
             # 用目标半个短边抵扣，避免大车中心在界外但车身已压线的漏报。
             edge_dist_px = max(0.0, boundary_dist_px - 0.5 * min(bw, bh))
@@ -126,19 +139,24 @@ def evaluate_detections(
             reason = "目标位于走廊缓冲区近端"
         else:
             reason = "目标位于走廊缓冲区远端"
-        events.append({
+        event = {
             "class_name": cls,
             "confidence": round(conf, 4),
             "bbox_px": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
             "center_norm": [round(cx / width, 4), round(cy / height, 4)],
             "inside_corridor": inside,
             "boundary_distance_ratio": round(boundary_dist_px / float(width), 4),
+            "edge_distance_m": (
+                round(edge_dist_px * float(gsd_cm_per_px) / 100.0, 2)
+                if gsd_cm_per_px is not None else None
+            ),
             "proximity": round(proximity, 4),
             "class_weight": weight,
             "risk_score": score,
             "level": level,
             "reason": reason,
-        })
+        }
+        events.append(event)
 
     events.sort(key=lambda e: (-e["risk_score"], -e["confidence"]))
     return events

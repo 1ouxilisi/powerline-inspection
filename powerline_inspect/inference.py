@@ -115,6 +115,8 @@ def run_inspection(
     *,
     imgsz: int = 960,
     buffer_ratio: float = 0.12,
+    buffer_m: float = 10.0,
+    gsd_cm_per_px: float | None = None,
     model=None,
     weights_name: str | None = None,
     artifact_stem: str | None = None,
@@ -145,6 +147,7 @@ def run_inspection(
     h, w = img.shape[:2]
     events = evaluate_detections(
         dets, corridor_norm, w, h, buffer_ratio=buffer_ratio,
+        buffer_m=buffer_m, gsd_cm_per_px=gsd_cm_per_px,
     )
     summary = summarize_events(events)
 
@@ -155,6 +158,20 @@ def run_inspection(
     annotated = annotate(image_path, events, corridor_norm)
     cv2.imwrite(str(annotated_path), annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
 
+    metric_mode = gsd_cm_per_px is not None
+    scope_note = (
+        "模型在 VisDrone 交通目标上训练，本页仅演示电力线路走廊外部隐患"
+        "（车辆/人员/非机动车接近走廊）的检测与分级，不包含绝缘子、金具、"
+        "鸟巢、导线断股等电力设备本体缺陷。"
+    )
+    if metric_mode:
+        scope_note += (
+            f" 当前按调用方提供的 GSD={gsd_cm_per_px} cm/px、缓冲区 {buffer_m} m "
+            "换算边界距离；GSD 未做现场标定验证，仍不代表生产验收结论。"
+        )
+    else:
+        scope_note += " 风险分为归一化像素代理分数，不代表地理米制距离或生产验收结论。"
+
     report = {
         "project": "powerline-uav-inspection",
         "task": "电力线路走廊外部隐患巡检（航拍目标检测代理任务）",
@@ -164,18 +181,20 @@ def run_inspection(
         "context": context or {},
         "corridor": {
             "polygon_norm": corridor_norm,
+            "mode": "metric_gsd" if metric_mode else "normalized_proxy",
             "buffer_ratio": buffer_ratio,
+            "buffer_m": buffer_m if metric_mode else None,
+            "gsd_cm_per_px": gsd_cm_per_px if metric_mode else None,
+            "buffer_px": round(
+                max(1.0, buffer_m * 100.0 / gsd_cm_per_px)
+                if metric_mode else max(1.0, buffer_ratio * w), 1
+            ),
         },
         "model": meta,
         "summary": summary,
         "events": events,
         "human_review_required": True,
-        "scope_note": (
-            "模型在 VisDrone 交通目标上训练，本页仅演示电力线路走廊外部隐患"
-            "（车辆/人员/非机动车接近走廊）的检测与分级，不包含绝缘子、金具、"
-            "鸟巢、导线断股等电力设备本体缺陷。风险分为归一化像素代理分数，"
-            "不代表地理米制距离或生产验收结论。"
-        ),
+        "scope_note": scope_note,
     }
     report_path = out / f"{stem}_report.json"
     report_path.write_text(

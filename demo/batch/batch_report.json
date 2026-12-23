@@ -2,15 +2,18 @@
   "project": "powerline-uav-inspection",
   "report_type": "batch",
   "manifest": "demo_sortie_3_frames",
-  "generated_at": "2026-12-23T11:39:49",
+  "generated_at": "2026-12-23T11:44:59",
   "totals": {
     "images": 3,
-    "events": 87,
+    "events": 84,
     "critical": 9,
-    "warn": 15,
-    "info": 63
+    "warn": 13,
+    "info": 62
   },
   "images_with_critical": 3,
+  "corridor_modes": [
+    "metric_gsd"
+  ],
   "items": [
     {
       "id": "frame_02999",
@@ -24,11 +27,44 @@
         1920,
         1080
       ],
+      "corridor": {
+        "polygon_norm": [
+          [
+            0.37,
+            0.0
+          ],
+          [
+            0.54,
+            0.0
+          ],
+          [
+            0.61,
+            0.55
+          ],
+          [
+            0.58,
+            1.0
+          ],
+          [
+            0.27,
+            1.0
+          ],
+          [
+            0.42,
+            0.55
+          ]
+        ],
+        "mode": "metric_gsd",
+        "buffer_ratio": 0.12,
+        "buffer_m": 8.0,
+        "gsd_cm_per_px": 5.0,
+        "buffer_px": 160.0
+      },
       "summary": {
-        "total": 34,
+        "total": 32,
         "counts": {
           "critical": 4,
-          "warn": 5,
+          "warn": 3,
           "info": 25
         },
         "max_level": "critical",
@@ -48,6 +84,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0487,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 81.2,
@@ -69,6 +106,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0931,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 79.4,
@@ -90,6 +128,7 @@
             ],
             "inside_corridor": false,
             "boundary_distance_ratio": 0.0092,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 75.6,
@@ -111,6 +150,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0103,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 71.6,
@@ -132,6 +172,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0883,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 68.5,
@@ -155,12 +196,37 @@
         1920,
         1080
       ],
+      "corridor": {
+        "polygon_norm": [
+          [
+            0.5,
+            0.0
+          ],
+          [
+            0.76,
+            0.0
+          ],
+          [
+            0.82,
+            1.0
+          ],
+          [
+            0.5,
+            1.0
+          ]
+        ],
+        "mode": "metric_gsd",
+        "buffer_ratio": 0.12,
+        "buffer_m": 8.0,
+        "gsd_cm_per_px": 5.0,
+        "buffer_px": 160.0
+      },
       "summary": {
-        "total": 23,
+        "total": 22,
         "counts": {
           "critical": 3,
           "warn": 7,
-          "info": 13
+          "info": 12
         },
         "max_level": "critical",
         "top_events": [
@@ -179,6 +245,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0047,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 77.0,
@@ -200,6 +267,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0633,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 75.9,
@@ -221,6 +289,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0383,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 70.6,
@@ -242,6 +311,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0225,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.85,
             "risk_score": 64.4,
@@ -263,6 +333,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0886,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 57.5,
@@ -286,6 +357,31 @@
         1920,
         1080
       ],
+      "corridor": {
+        "polygon_norm": [
+          [
+            0.25,
+            0.08
+          ],
+          [
+            0.45,
+            0.08
+          ],
+          [
+            0.58,
+            1.0
+          ],
+          [
+            0.22,
+            1.0
+          ]
+        ],
+        "mode": "metric_gsd",
+        "buffer_ratio": 0.12,
+        "buffer_m": 8.0,
+        "gsd_cm_per_px": 5.0,
+        "buffer_px": 160.0
+      },
       "summary": {
         "total": 30,
         "counts": {
@@ -310,6 +406,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0339,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 80.1,
@@ -331,6 +428,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0339,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.9,
             "risk_score": 77.5,
@@ -352,6 +450,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0289,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.75,
             "risk_score": 55.4,
@@ -373,6 +472,7 @@
             ],
             "inside_corridor": true,
             "boundary_distance_ratio": 0.0524,
+            "edge_distance_m": 0.0,
             "proximity": 1.0,
             "class_weight": 0.75,
             "risk_score": 47.4,
@@ -394,9 +494,10 @@
             ],
             "inside_corridor": false,
             "boundary_distance_ratio": 0.0085,
-            "proximity": 0.9675,
+            "edge_distance_m": 0.37,
+            "proximity": 0.9532,
             "class_weight": 0.75,
-            "risk_score": 44.2,
+            "risk_score": 43.6,
             "level": "warn",
             "reason": "目标位于走廊缓冲区近端"
           }

@@ -6,8 +6,8 @@
 
 ## 输入 / 输出
 
-- 输入：单张航拍 RGB 图像；归一化走廊多边形 JSON；YOLO11n 权重。
-- 输出：`*_annotated.jpg`（走廊叠加 + 分级框）；`*_report.json`（模型元数据、summary、逐事件 bbox/score/reason）。
+- 输入：单张航拍 RGB 图像；归一化走廊多边形 JSON；YOLO11n 权重；可选 `gsd_cm_per_px` 与 `buffer_m`（提供后启用米制缓冲区）。
+- 输出：`*_annotated.jpg`（走廊叠加 + 分级框）；`*_report.json`（模型元数据、summary、corridor 模式、逐事件 bbox/score/reason/edge_distance_m）。未提供 GSD 时 `edge_distance_m` 为 `null`，不伪造米制距离。
 - 批处理：一次加载权重处理多张图，输出 `batch_report.json`、`batch_summary.csv`、`index.html` 看板；排序按最高等级 → critical 数 → 最高分。
 - 事件分级：`critical` / `warn` / `info`；报告强制 `human_review_required=true`。
 
@@ -32,7 +32,7 @@
 ## 不适用 / 失败模式
 
 - **不检测电力设备缺陷**：无绝缘子、导线、金具、鸟巢等类别，相关结论一律不能由本模型给出。
-- **不是地理距离**：走廊缓冲区按图像宽度比例计算，缺少相机内外参与地理标定。
+- **地理距离默认不可用**：未提供 GSD 时，走廊缓冲区按图像宽度比例计算；提供 GSD 后是按调用方输入换算的近似米制距离，仍缺少相机内外参与现场标定验证，不能当测绘结果。
 - **小目标弱**：VisDrone 子集上 bicycle mAP50 0.027、pedestrian 0.156；远距小目标易漏检。
 - **单帧无时序**：不做跟踪、多帧确认、告警去重与工单闭环。
 - **域偏移**：VisDrone 为城市/道路航拍，与电力线路走廊背景、俯拍角度、光照差异大；不能直接声称现场可用。
@@ -40,6 +40,6 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（10 项，不依赖权重）。
+- 单测：`python3 -m unittest discover -s tests -v`（13 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义与批处理汇总）。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。

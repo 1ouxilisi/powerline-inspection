@@ -1,6 +1,6 @@
 {
   "name": "demo_sortie_3_frames",
-  "note": "3 张 VisDrone 公开航拍样例组成的批处理链路演示；每张图各自带演示走廊多边形，非同一真实线路，也不代表地理坐标。",
+  "note": "3 张 VisDrone 公开航拍样例组成的批处理链路演示；每张图各自带演示走廊多边形，非同一真实线路，也不代表地理坐标。gsd_cm_per_px=5.0 与 buffer_m=8.0 为演示假设值，不是实测相机标定。",
   "items": [
     {
       "id": "frame_02999",
@@ -8,6 +8,8 @@
       "line_id": "DEMO-LINE-01",
       "tower_span": "001-002",
       "source": "VisDrone2019-DET-val/0000001_02999_d_0000005",
+      "gsd_cm_per_px": 5.0,
+      "buffer_m": 8.0,
       "corridor": [
         [0.37, 0.0],
         [0.54, 0.0],
@@ -23,6 +25,8 @@
       "line_id": "DEMO-LINE-01",
       "tower_span": "002-003",
       "source": "VisDrone2019-DET-val/0000001_03499_d_0000006",
+      "gsd_cm_per_px": 5.0,
+      "buffer_m": 8.0,
       "corridor": [
         [0.50, 0.0],
         [0.76, 0.0],
@@ -36,6 +40,8 @@
       "line_id": "DEMO-LINE-01",
       "tower_span": "003-004",
       "source": "VisDrone2019-DET-val/0000001_03999_d_0000007",
+      "gsd_cm_per_px": 5.0,
+      "buffer_m": 8.0,
       "corridor": [
         [0.25, 0.08],
         [0.45, 0.08],
