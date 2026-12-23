@@ -42,7 +42,7 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（67 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单、图像质量前置检查、切片融合逻辑、本地 HTTP 服务、ZIP 批量检测、复核台账与轨道 A 走廊 HTTP 服务）。
-- 本地 HTTP 服务：`serve_inspection.py` 加载双轨权重，其中轨道 A 提供 `GET /corridor` 上传页与 `POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲），与轨道 B 共享复核台账；`sample_road.jpg` 实测 32 事件（4/3/25）与 `demo/sample_road_report.json` 一致，GSD/缓冲区仍为调用方假设值，不是现场标定。
+- 单测：`python3 -m unittest discover -s tests -v`（70 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单、图像质量前置检查、切片融合逻辑、本地 HTTP 服务、ZIP 批量检测、复核台账与轨道 A 走廊 HTTP 服务）。
+- 本地 HTTP 服务：`serve_inspection.py` 加载双轨权重，其中轨道 A 提供 `GET /corridor` 上传页、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲）与 `POST /api/corridor/inspect_batch`（ZIP 批量，所有帧共用同一走廊多边形），与轨道 B 共享复核台账；`sample_road.jpg` 实测 32 事件（4/3/25）与 `demo/sample_road_report.json` 一致，三张样例 ZIP 批量为 85 事件（10/10/65）、坏图记失败项；GSD/缓冲区仍为调用方假设值，不是现场标定。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。

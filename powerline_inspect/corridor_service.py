@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import io
+import json
 import math
 import threading
+import zipfile
 from typing import Any, Callable
 
 import cv2
@@ -17,7 +20,14 @@ from .inference import LEVEL_COLORS
 from .quality import assess_image_quality
 from .review_ledger import ReviewLedger, sanitize_image_name
 from .rules import evaluate_detections, summarize_events
-from .service import MAX_UPLOAD_BYTES, ServiceError
+from .service import (
+    BATCH_IMAGE_EXTS,
+    MAX_BATCH_IMAGES,
+    MAX_BATCH_UNCOMPRESSED_BYTES,
+    MAX_BATCH_UPLOAD_BYTES,
+    MAX_UPLOAD_BYTES,
+    ServiceError,
+)
 
 MAX_CORRIDOR_JSON_BYTES = 12 * 1024 * 1024
 MAX_POLYGON_POINTS = 64
@@ -83,6 +93,16 @@ CORRIDOR_PAGE_HTML = """<!doctype html>
     </div>
     <textarea id="poly" rows="3" spellcheck="false">[[0.37, 0.0], [0.54, 0.0], [0.61, 0.55], [0.58, 1.0], [0.27, 1.0], [0.42, 0.55]]</textarea>
     <p class="sub">corridor_polygon：归一化 [x,y] 点（0..1），默认值来自 corridor.example.json。GSD 留空时使用归一化像素比例缓冲区（无米制距离）；填入 GSD 后按 buffer_m 计算近似米制缓冲，仍为调用方假设值，未做现场标定。</p>
+    <div class="row" style="margin-top:14px; border-top:1px solid var(--line); padding-top:12px;">
+      <input id="zipfile" type="file" accept=".zip,application/zip">
+      <button id="gozip" type="button">ZIP 批量检测</button>
+      <span id="bstatus" class="status">批量：等待选择 ZIP（最多 50 张 / 32 MB，共用上方多边形与 GSD/buffer 参数）</span>
+    </div>
+    <div id="bpanel" style="display:none; margin-top:12px;">
+      <div id="bmetrics"></div>
+      <div id="bitems" style="margin-top:10px; font-size:12px; line-height:1.9;"></div>
+      <a id="bdownload" style="display:none; font-size:13px; margin-top:8px;">下载标注图 ZIP</a>
+    </div>
   </div>
 
   <div class="grid" id="result-grid" style="display:none">
@@ -95,7 +115,7 @@ CORRIDOR_PAGE_HTML = """<!doctype html>
     </div>
   </div>
 
-  <footer>接口：POST /api/corridor/inspect（JSON：image_b64 + corridor_polygon，可选 gsd_cm_per_px / buffer_m / buffer_ratio / conf / name）· 复核台账与绝缘子页共享：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
+  <footer>接口：POST /api/corridor/inspect（JSON：image_b64 + corridor_polygon，可选 gsd_cm_per_px / buffer_m / buffer_ratio / conf / name）· POST /api/corridor/inspect_batch（原始 ZIP + 查询参数 corridor_polygon 等）· 复核台账与绝缘子页共享：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
   边界：模型在 VisDrone 交通目标上训练，不检测绝缘子、金具、鸟巢、导线断股；GSD/缓冲区未标定；服务无鉴权/HTTPS/队列，仅本机演示。</footer>
 </div>
 <script>
@@ -110,6 +130,14 @@ const preview = document.getElementById('preview');
 const metrics = document.getElementById('metrics');
 const jsonEl = document.getElementById('json');
 const resultGrid = document.getElementById('result-grid');
+const zipEl = document.getElementById('zipfile');
+const btnZip = document.getElementById('gozip');
+const bstatus = document.getElementById('bstatus');
+const bpanel = document.getElementById('bpanel');
+const bmetrics = document.getElementById('bmetrics');
+const bitems = document.getElementById('bitems');
+const bdownload = document.getElementById('bdownload');
+let lastBlobUrl = null;
 
 function metric(label, value, cls) {
   const row = document.createElement('div');
@@ -166,6 +194,63 @@ btn.addEventListener('click', async () => {
     statusEl.textContent = '失败：' + err.message;
   } finally {
     btn.disabled = false;
+  }
+});
+btnZip.addEventListener('click', async () => {
+  const file = zipEl.files && zipEl.files[0];
+  if (!file) { bstatus.textContent = '请先选择一个 ZIP 压缩包'; return; }
+  let poly;
+  try { poly = JSON.parse(polyEl.value); } catch (e) { bstatus.textContent = '走廊多边形不是合法 JSON'; return; }
+  const gsdText = (gsdEl.value || '').trim();
+  const qs = new URLSearchParams();
+  qs.set('corridor_polygon', JSON.stringify(poly));
+  qs.set('conf', confEl.value || '0.25');
+  qs.set('buffer_m', bufEl.value || '8.0');
+  if (gsdText) qs.set('gsd_cm_per_px', gsdText);
+  qs.set('include_annotated', '1');
+  btnZip.disabled = true; bstatus.textContent = '批量推理中…（逐张串行）';
+  bpanel.style.display = 'none'; bmetrics.innerHTML = ''; bitems.innerHTML = '';
+  try {
+    const res = await fetch('/api/corridor/inspect_batch?' + qs.toString(), {
+      method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+    const t = data.totals;
+    bpanel.style.display = 'block';
+    bmetrics.appendChild(metric('图片总数', String(t.images)));
+    bmetrics.appendChild(metric('已处理 / 失败', t.processed + ' / ' + t.failed, t.failed ? 'warn' : 'ok'));
+    bmetrics.appendChild(metric('含目标 / 无目标', t.with_target + ' / ' + t.no_target));
+    bmetrics.appendChild(metric('含严重图像', String(t.critical), t.critical ? 'crit' : 'ok'));
+    bmetrics.appendChild(metric('事件 总数 / 严重 / 关注 / 提示', t.events + ' / ' + t.events_critical + ' / ' + t.events_warn + ' / ' + t.events_info));
+    data.items.forEach(function(it) {
+      const div = document.createElement('div');
+      if (it.ok) {
+        div.textContent = (it.summary.max_level === 'critical' ? '● ' : '○ ') + it.image + ' · 事件 ' + it.summary.total +
+          '（' + it.summary.counts.critical + '/' + it.summary.counts.warn + '/' + it.summary.counts.info + '）· ' + it.review_id;
+      } else {
+        div.className = 'warn';
+        div.textContent = '✕ ' + it.image + ' · ' + it.error;
+      }
+      bitems.appendChild(div);
+    });
+    if (data.annotated_zip_b64) {
+      const bin = atob(data.annotated_zip_b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+      lastBlobUrl = URL.createObjectURL(new Blob([arr], { type: 'application/zip' }));
+      bdownload.href = lastBlobUrl;
+      bdownload.download = 'corridor_annotated.zip';
+      bdownload.style.display = 'inline';
+      bdownload.textContent = '下载标注图 ZIP（' + t.annotated_files + ' 个文件）';
+    }
+    bstatus.textContent = '完成：处理 ' + t.processed + ' / ' + t.images + '，失败 ' + t.failed + '，含目标 ' + t.with_target + '，含严重 ' + t.critical + '，事件 ' + t.events;
+  } catch (err) {
+    bpanel.style.display = 'block';
+    bstatus.textContent = '批量失败：' + err.message;
+  } finally {
+    btnZip.disabled = false;
   }
 });
 </script>
@@ -243,6 +328,9 @@ class CorridorInspectionService:
         default_buffer_ratio: float = 0.12,
         default_buffer_m: float = 10.0,
         max_upload_bytes: int = MAX_UPLOAD_BYTES,
+        max_batch_upload_bytes: int = MAX_BATCH_UPLOAD_BYTES,
+        max_batch_images: int = MAX_BATCH_IMAGES,
+        max_batch_uncompressed_bytes: int = MAX_BATCH_UNCOMPRESSED_BYTES,
         ledger: ReviewLedger | None = None,
     ):
         self.predict_fn = predict_fn
@@ -253,8 +341,39 @@ class CorridorInspectionService:
         self.default_buffer_ratio = float(default_buffer_ratio)
         self.default_buffer_m = float(default_buffer_m)
         self.max_upload_bytes = int(max_upload_bytes)
+        self.max_batch_upload_bytes = int(max_batch_upload_bytes)
+        self.max_batch_images = int(max_batch_images)
+        self.max_batch_uncompressed_bytes = int(max_batch_uncompressed_bytes)
         self.ledger = ledger if ledger is not None else ReviewLedger()
         self._lock = threading.Lock()
+
+    def _validate_params(
+        self,
+        corridor_polygon: Any,
+        *,
+        gsd_cm_per_px: Any = None,
+        buffer_m: Any = None,
+        buffer_ratio: Any = None,
+        conf: Any = None,
+    ) -> tuple[list[list[float]], float, float, float, float | None]:
+        polygon = validate_polygon(corridor_polygon)
+        conf = self.default_conf if conf is None else _as_float(conf, "conf", "invalid_conf")
+        if not (0.0 < conf <= 1.0):
+            raise ServiceError(400, "invalid_conf", "conf 必须在 (0, 1] 内")
+        buffer_ratio = (
+            self.default_buffer_ratio if buffer_ratio is None
+            else _as_float(buffer_ratio, "buffer_ratio", "invalid_buffer")
+        )
+        buffer_m = (
+            self.default_buffer_m if buffer_m is None
+            else _as_float(buffer_m, "buffer_m", "invalid_buffer")
+        )
+        if buffer_ratio <= 0 or buffer_m <= 0:
+            raise ServiceError(400, "invalid_buffer", "buffer_ratio / buffer_m 必须为正数")
+        gsd = None if gsd_cm_per_px is None else _as_float(gsd_cm_per_px, "gsd_cm_per_px", "invalid_gsd")
+        if gsd is not None and gsd <= 0:
+            raise ServiceError(400, "invalid_gsd", "gsd_cm_per_px 必须为正数")
+        return polygon, conf, buffer_ratio, buffer_m, gsd
 
     def inspect(
         self,
@@ -274,23 +393,11 @@ class CorridorInspectionService:
                 413, "payload_too_large",
                 f"图片超过上限 {self.max_upload_bytes} 字节",
             )
-        polygon = validate_polygon(corridor_polygon)
-        conf = self.default_conf if conf is None else _as_float(conf, "conf", "invalid_conf")
-        if not (0.0 < conf <= 1.0):
-            raise ServiceError(400, "invalid_conf", "conf 必须在 (0, 1] 内")
-        buffer_ratio = (
-            self.default_buffer_ratio if buffer_ratio is None
-            else _as_float(buffer_ratio, "buffer_ratio", "invalid_buffer")
+        polygon, conf, buffer_ratio, buffer_m, gsd = self._validate_params(
+            corridor_polygon,
+            gsd_cm_per_px=gsd_cm_per_px, buffer_m=buffer_m,
+            buffer_ratio=buffer_ratio, conf=conf,
         )
-        buffer_m = (
-            self.default_buffer_m if buffer_m is None
-            else _as_float(buffer_m, "buffer_m", "invalid_buffer")
-        )
-        if buffer_ratio <= 0 or buffer_m <= 0:
-            raise ServiceError(400, "invalid_buffer", "buffer_ratio / buffer_m 必须为正数")
-        gsd = None if gsd_cm_per_px is None else _as_float(gsd_cm_per_px, "gsd_cm_per_px", "invalid_gsd")
-        if gsd is not None and gsd <= 0:
-            raise ServiceError(400, "invalid_gsd", "gsd_cm_per_px 必须为正数")
 
         arr = np.frombuffer(image_bytes, dtype=np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
@@ -347,6 +454,183 @@ class CorridorInspectionService:
         item = self.ledger.record(result, image_name=image_name)
         result["review_id"] = item["review_id"]
         return result
+
+    def inspect_batch_zip(
+        self,
+        zip_bytes: bytes,
+        *,
+        corridor_polygon: Any,
+        gsd_cm_per_px: Any = None,
+        buffer_m: Any = None,
+        buffer_ratio: Any = None,
+        conf: Any = None,
+        include_annotated: bool = False,
+    ) -> dict[str, Any]:
+        """在内存中解压 ZIP，对其中图片共用同一走廊多边形逐张推理；单张失败不中断整批。"""
+        polygon, conf, buffer_ratio, buffer_m, gsd = self._validate_params(
+            corridor_polygon,
+            gsd_cm_per_px=gsd_cm_per_px, buffer_m=buffer_m,
+            buffer_ratio=buffer_ratio, conf=conf,
+        )
+        if not zip_bytes:
+            raise ServiceError(400, "empty_zip", "请求体为空，需要 ZIP 压缩包")
+        if len(zip_bytes) > self.max_batch_upload_bytes:
+            raise ServiceError(
+                413, "payload_too_large",
+                f"ZIP 超过上限 {self.max_batch_upload_bytes} 字节",
+            )
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+        except zipfile.BadZipFile:
+            raise ServiceError(400, "invalid_zip", "无法解析 ZIP 压缩包")
+        with zf:
+            entries: list[tuple[str, zipfile.ZipInfo]] = []
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                parts = info.filename.replace("\\", "/").split("/")
+                if "__MACOSX" in parts:
+                    continue
+                name = sanitize_image_name(info.filename)
+                if not name or name.startswith("."):
+                    continue
+                if not name.lower().endswith(BATCH_IMAGE_EXTS):
+                    continue
+                entries.append((name, info))
+            if not entries:
+                raise ServiceError(400, "empty_zip", "ZIP 中没有 JPEG/PNG/BMP/WEBP 图片")
+            if len(entries) > self.max_batch_images:
+                raise ServiceError(
+                    413, "too_many_images",
+                    f"图片数量 {len(entries)} 超过上限 {self.max_batch_images}",
+                )
+            declared = sum(max(0, int(info.file_size)) for _, info in entries)
+            if declared > self.max_batch_uncompressed_bytes:
+                raise ServiceError(
+                    413, "zip_too_large",
+                    f"解压后总大小超过上限 {self.max_batch_uncompressed_bytes} 字节",
+                )
+            entries.sort(key=lambda pair: pair[1].filename)
+
+            items: list[dict[str, Any]] = []
+            total_read = 0
+            annotated_count = 0
+            out_buf = io.BytesIO()
+            out_zf = (
+                zipfile.ZipFile(out_buf, "w", zipfile.ZIP_STORED)
+                if include_annotated else None
+            )
+            try:
+                for name, info in entries:
+                    entry: dict[str, Any] = {"image": name}
+                    if int(info.file_size) > self.max_upload_bytes:
+                        items.append({
+                            **entry, "ok": False, "error": "payload_too_large",
+                            "message": f"单张图片超过上限 {self.max_upload_bytes} 字节",
+                        })
+                        continue
+                    try:
+                        with zf.open(info, "r") as fh:
+                            data = fh.read(self.max_upload_bytes + 1)
+                    except Exception:
+                        items.append({
+                            **entry, "ok": False, "error": "invalid_zip",
+                            "message": "读取 ZIP 条目失败",
+                        })
+                        continue
+                    total_read += len(data)
+                    if total_read > self.max_batch_uncompressed_bytes:
+                        raise ServiceError(
+                            413, "zip_too_large",
+                            f"解压后读取总量超过上限 {self.max_batch_uncompressed_bytes} 字节",
+                        )
+                    if len(data) > self.max_upload_bytes:
+                        items.append({
+                            **entry, "ok": False, "error": "payload_too_large",
+                            "message": f"单张图片超过上限 {self.max_upload_bytes} 字节",
+                        })
+                        continue
+                    try:
+                        result = self.inspect(
+                            data,
+                            corridor_polygon=polygon,
+                            gsd_cm_per_px=gsd,
+                            buffer_m=buffer_m,
+                            buffer_ratio=buffer_ratio,
+                            conf=conf,
+                            image_name=name,
+                        )
+                    except ServiceError as err:
+                        items.append({
+                            **entry, "ok": False, "error": err.code, "message": err.message,
+                        })
+                        continue
+                    items.append({
+                        **entry,
+                        "ok": True,
+                        "review_id": result["review_id"],
+                        "summary": result["summary"],
+                        "corridor": result["corridor"],
+                        "image_size": result["image_size"],
+                        "image_quality": result["image_quality"],
+                        "operating_point": result["operating_point"],
+                    })
+                    if out_zf is not None:
+                        stem = name.rsplit(".", 1)[0]
+                        out_zf.writestr(
+                            f"{stem}_annotated.jpg",
+                            base64.b64decode(result["annotated_image_b64"]),
+                        )
+                        annotated_count += 1
+            finally:
+                if out_zf is not None:
+                    out_zf.close()
+
+        ok_items = [x for x in items if x["ok"]]
+        totals = {
+            "images": len(items),
+            "processed": len(ok_items),
+            "failed": len(items) - len(ok_items),
+            "with_target": sum(1 for x in ok_items if x["summary"]["total"] > 0),
+            "critical": sum(1 for x in ok_items if x["summary"]["max_level"] == "critical"),
+            "no_target": sum(1 for x in ok_items if x["summary"]["total"] == 0),
+            "events": sum(x["summary"]["total"] for x in ok_items),
+            "events_critical": sum(x["summary"]["counts"]["critical"] for x in ok_items),
+            "events_warn": sum(x["summary"]["counts"]["warn"] for x in ok_items),
+            "events_info": sum(x["summary"]["counts"]["info"] for x in ok_items),
+            "annotated_files": annotated_count,
+        }
+        metric_mode = gsd is not None
+        payload: dict[str, Any] = {
+            "track": "corridor",
+            "project": "powerline-uav-inspection",
+            "task": "电力线路走廊外部隐患巡检（本地 HTTP ZIP 批量）",
+            "weights": self.weights_name,
+            "corridor": {
+                "polygon_norm": polygon,
+                "mode": "metric_gsd" if metric_mode else "normalized_proxy",
+                "buffer_ratio": buffer_ratio,
+                "buffer_m": buffer_m if metric_mode else None,
+                "gsd_cm_per_px": gsd,
+            },
+            "operating_point": {
+                "conf": conf, "iou": self.iou, "imgsz": self.imgsz,
+                "buffer_ratio": buffer_ratio, "buffer_m": buffer_m,
+                "gsd_cm_per_px": gsd,
+            },
+            "totals": totals,
+            "items": items,
+            "human_review_required": True,
+            "scope_note": (
+                "ZIP 仅在本机内存中解压，不落盘；所有帧共用同一走廊多边形与缓冲参数，"
+                "最多 50 张图片、ZIP 32 MB、解压总量 128 MB、单张 8 MB。仅演示走廊外部隐患"
+                "代理检测与分级，不是电力设备缺陷检测；GSD/缓冲区为调用方假设值，"
+                "所有结果均需人工复核。"
+            ),
+        }
+        if include_annotated:
+            payload["annotated_zip_b64"] = base64.b64encode(out_buf.getvalue()).decode("ascii")
+        return payload
 
     def inspect_payload(self, payload: Any, *, name: str | None = None) -> dict[str, Any]:
         """解析 JSON 请求体：image_b64 + corridor_polygon + 可选参数。"""

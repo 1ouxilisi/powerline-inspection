@@ -71,7 +71,26 @@ curl -s -X POST -H 'Content-Type: application/json' \
 - 共享台账实测：连续登记 2 条走廊（GSD 与归一化各 1 条）+ 1 条绝缘子 `018.jpg`（2 defect / critical），`totals = items 3 / pending 2 / verified 1 / flagged 0 / corridor_items 2 / insulator_items 1 / with_defect 1 / normal 0 / corridor_with_target 2 / critical 3`；把 `svc-0001` 标为 `verified` 并写备注后导出，`source.tracks = {"insulator": "cplid_y11n_640.onnx", "corridor": "uav_y11n_960_v31_best.pt"}`，`review_queue` 同时含 `corridor` 与 `insulator` 条目。
 - 浏览器打开 `/corridor` 上传 `sample_road.jpg`（GSD 5.0、buffer_m 8.0）：状态“完成 · 已登记 svc-0004”，指标“事件总数 32 / 严重 4 · 关注 3 · 提示 25 / 最大等级 critical / 缓冲模式 GSD 米制（假设）/ 图像质量 正常 / 人工复核 必需”。
 
-轨道 A 相关错误码：`track_disabled`（503，未配置 `--corridor-weights` 时访问 `/corridor` 或 `/api/corridor/inspect`）、`invalid_corridor`（400，多边形点数/形状/坐标非法）、`invalid_gsd` / `invalid_buffer`（400）、`invalid_image_b64`（400）、`invalid_json`（400）、`unsupported_media_type`（415）、`payload_too_large`（413，JSON 超过 12 MB 或解码图片超过 8 MB）。`serve_insulator.py` 单轨入口未配置轨道 A 时，上述两个路径返回 503 `track_disabled`。
+### 轨道 A ZIP 批量（`POST /api/corridor/inspect_batch`）
+
+请求体为原始 ZIP（`application/zip`、`application/x-zip-compressed` 或 `application/octet-stream`），走廊多边形与参数放在查询串（URL 编码）：
+
+```bash
+POLY='%5B%5B0.37%2C0.0%5D%2C%5B0.54%2C0.0%5D%2C%5B0.61%2C0.55%5D%2C%5B0.58%2C1.0%5D%2C%5B0.27%2C1.0%5D%2C%5B0.42%2C0.55%5D%5D'
+curl -s -X POST -H 'Content-Type: application/zip' --data-binary @corridor_frames.zip \
+  "http://127.0.0.1:8000/api/corridor/inspect_batch?corridor_polygon=$POLY&gsd_cm_per_px=5.0&buffer_m=8.0&conf=0.25&include_annotated=1" \
+  | python3 -m json.tool | head -40
+```
+
+查询参数：`corridor_polygon`（必填，JSON 数组的 URL 编码，校验规则同单图接口，3–64 个 `0..1` 点）、`gsd_cm_per_px`、`buffer_m`、`buffer_ratio`、`conf`（均可选，省略时用服务默认值）、`include_annotated=1`（可选，返回标注图 ZIP）。**所有帧共用同一走廊多边形与缓冲参数**，适合同一架次/同一航线走廊；逐图不同多边形请改用单图接口，或离线 CLI `inspect_batch.py` 的 manifest。ZIP 规则与绝缘子批量一致：内存解压、跳过目录/隐藏文件/`__MACOSX`/非图片扩展名、最多 50 张、ZIP ≤ 32 MB、解压总量 ≤ 128 MB、单张 ≤ 8 MB；坏图记为 `ok: false` 失败项（`error` / `message`），不中断整批，整批仍返回 HTTP 200；每张成功图照常登记复核台账（`track="corridor"`）并返回 `review_id`。
+
+响应字段：`track: "corridor"`、`weights`、`corridor`（`polygon_norm`、`mode`、`buffer_ratio`、`buffer_m`、`gsd_cm_per_px`）、`operating_point`、`totals`（`images`、`processed`、`failed`、`with_target`、`critical`、`no_target`、`events`、`events_critical`、`events_warn`、`events_info`、`annotated_files`）、`items`（成功项含 `review_id`、`summary`、`corridor`（含 `buffer_px`）、`image_size`、`image_quality`、`operating_point`；失败项含 `error` / `message`）、`human_review_required: true`、`scope_note`；`include_annotated=1` 时额外返回 `annotated_zip_b64`（`<stem>_annotated.jpg`）。
+
+实测（真实双轨服务，ZIP = `sample_road.jpg` / `sample_road_b.jpg` / `sample_road_c.jpg` + `broken.jpg` 坏图 + `notes.txt` + `__MACOSX/._sample_road.jpg`，1,342,287 字节；默认多边形，GSD=5.0、buffer_m=8.0、conf=0.25、`include_annotated=1`）：`totals = images 4 / processed 3 / failed 1 / with_target 3 / critical 3 / no_target 0 / events 85 / events_critical 10 / events_warn 10 / events_info 65 / annotated_files 3`；`broken.jpg` 为 `invalid_image`，`notes.txt` 与 `__MACOSX` 被跳过；标注图 ZIP 含 3 张 `*_annotated.jpg`；台账登记 3 条走廊条目（`items 3 / corridor_items 3 / corridor_with_target 3 / critical 3`）。逐图：`sample_road.jpg` 32 事件（4/3/25）与单图实测一致；`sample_road_c.jpg` 30 事件（2/3/25）与使用其自身多边形的既有批量演示一致；`sample_road_b.jpg` 23 事件（4/4/15），多于既有批量演示用其自身多边形得到的 22 事件（3/7/12）——原因是批量接口让所有帧共用同一多边形，不是模型或阈值变化。
+
+![轨道 A 走廊 ZIP 批量检测截图](service_corridor_batch_screenshot.png)
+
+轨道 A 相关错误码：`track_disabled`（503，未配置 `--corridor-weights` 时访问 `/corridor`、`/api/corridor/inspect` 或 `/api/corridor/inspect_batch`）、`invalid_corridor`（400，多边形点数/形状/坐标非法，或批量查询缺少/无法解析 `corridor_polygon`）、`invalid_gsd` / `invalid_buffer`（400）、`invalid_image_b64`（400）、`invalid_json`（400）、`invalid_query`（400，批量查询数字参数非法）、`empty_zip` / `invalid_zip` / `too_many_images` / `zip_too_large`（400/400/413/413，同绝缘子批量）、`unsupported_media_type`（415）、`payload_too_large`（413，JSON 超过 12 MB、ZIP 超过 32 MB 或解码图片超过 8 MB）。`serve_insulator.py` 单轨入口未配置轨道 A 时，上述三个路径返回 503 `track_disabled`。
 
 ## 接口（绝缘子单轨入口 `serve_insulator.py`）
 
@@ -141,7 +160,7 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 | 413 | `too_many_images` / `zip_too_large` | ZIP 中图片超过 50 张 / 解压后总大小超过 128 MB |
 | 415 | `unsupported_media_type` | 图片 `Content-Type` 不是 `image/*` / `application/octet-stream`；ZIP 不是 `application/zip` / `application/x-zip-compressed` / `application/octet-stream`；复核状态接口不是 `application/json` |
 | 404 | `not_found` / `review_not_found` | 未知路径 / 未知复核编号 |
-| 503 | `track_disabled` | 轨道 A 未配置权重时访问 `/corridor` 或 `/api/corridor/inspect` |
+| 503 | `track_disabled` | 轨道 A 未配置权重时访问 `/corridor`、`/api/corridor/inspect` 或 `/api/corridor/inspect_batch` |
 | 500 | `inference_failed` / `batch_failed` / `ledger_write_failed` / `encode_failed` | 推理内部异常 / 批量内部异常 / 复核台账写盘失败 / 标注图编码失败（不泄漏堆栈给客户端） |
 
 ## 本地实测
@@ -173,7 +192,7 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_corridor_service.py` 5 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 67 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 70 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 

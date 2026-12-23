@@ -649,6 +649,7 @@ def create_server(
                     health["corridor_weights"] = corridor_service.weights_name
                     endpoints["corridor_page"] = "/corridor"
                     endpoints["corridor_inspect"] = "POST /api/corridor/inspect"
+                    endpoints["corridor_inspect_batch"] = "POST /api/corridor/inspect_batch"
                 health["endpoints"] = endpoints
                 self._json(200, health)
             elif path == "/api/reviews":
@@ -737,6 +738,51 @@ def create_server(
             result = corridor_service.inspect_payload(payload, name=name)
             self._json(200, result)
 
+        def _handle_corridor_batch(self, parsed: Any) -> None:
+            if corridor_service is None:
+                raise ServiceError(503, "track_disabled", "未配置轨道 A 权重")
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype not in ("application/zip", "application/x-zip-compressed", "application/octet-stream"):
+                raise ServiceError(415, "unsupported_media_type", "请发送 application/zip 或 application/octet-stream")
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None:
+                raise ServiceError(411, "length_required", "缺少 Content-Length")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length < 0:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length > corridor_service.max_batch_upload_bytes:
+                raise ServiceError(
+                    413, "payload_too_large",
+                    f"ZIP 超过上限 {corridor_service.max_batch_upload_bytes} 字节",
+                )
+            query = parse_qs(parsed.query)
+            raw_poly = query.get("corridor_polygon", [None])[0]
+            if raw_poly is None:
+                raise ServiceError(400, "invalid_corridor", "缺少 corridor_polygon 查询参数")
+            try:
+                polygon = json.loads(raw_poly)
+            except Exception:
+                raise ServiceError(400, "invalid_corridor", "corridor_polygon 需要 JSON 数组")
+            conf = _query_float(query, "conf")
+            gsd = _query_float(query, "gsd_cm_per_px")
+            buffer_m = _query_float(query, "buffer_m")
+            buffer_ratio = _query_float(query, "buffer_ratio")
+            include_annotated = query.get("include_annotated", ["0"])[0].strip().lower() in ("1", "true", "yes")
+            data = self.rfile.read(length)
+            result = corridor_service.inspect_batch_zip(
+                data,
+                corridor_polygon=polygon,
+                gsd_cm_per_px=gsd,
+                buffer_m=buffer_m,
+                buffer_ratio=buffer_ratio,
+                conf=conf,
+                include_annotated=include_annotated,
+            )
+            self._json(200, result)
+
         def _handle_inspect_batch(self, parsed: Any) -> None:
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if ctype not in ("application/zip", "application/x-zip-compressed", "application/octet-stream"):
@@ -768,6 +814,18 @@ def create_server(
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            if parsed.path == "/api/corridor/inspect_batch":
+                try:
+                    self._handle_corridor_batch(parsed)
+                except ServiceError as err:
+                    self._error(err)
+                except OSError:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "ledger_write_failed", "复核台账写入失败"))
+                except Exception:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "batch_failed", "批量推理过程发生内部错误"))
+                return
             if parsed.path == "/api/corridor/inspect":
                 try:
                     self._handle_corridor_inspect(parsed)

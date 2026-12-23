@@ -1,10 +1,13 @@
 """轨道 A 走廊服务与双轨共享台账 HTTP 测试（假预测器，不加载权重）。"""
 import base64
+import io
 import json
 import threading
 import unittest
 import urllib.error
 import urllib.request
+import urllib.parse
+import zipfile
 
 import cv2
 import numpy as np
@@ -23,6 +26,14 @@ def checkerboard_jpeg(width=800, height=600, cell=20):
     ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
     assert ok
     return buf.tobytes()
+
+
+def make_zip(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in files:
+            zf.writestr(name, data)
+    return buf.getvalue()
 
 
 class FakeCorridorPredictor:
@@ -166,6 +177,90 @@ class TestCorridorService(unittest.TestCase):
         self.assertEqual(out["image_name"], "road.jpg")
 
 
+class TestCorridorBatchZip(unittest.TestCase):
+    def test_inspect_batch_zip_success_and_failures(self):
+        img = checkerboard_jpeg()
+        ledger = ReviewLedger()
+        svc = CorridorInspectionService(
+            FakeCorridorPredictor(COR_DETS), weights_name="fake_cor.pt", ledger=ledger,
+        )
+        data = make_zip([
+            ("frames/a.jpg", img),
+            ("b.jpg", img),
+            ("broken.jpg", b"not an image"),
+            ("notes.txt", b"ignore me"),
+            ("__MACOSX/._a.jpg", img),
+        ])
+        out = svc.inspect_batch_zip(
+            data, corridor_polygon=POLYGON, gsd_cm_per_px=5.0, buffer_m=8.0,
+            include_annotated=True,
+        )
+        self.assertEqual(out["track"], "corridor")
+        self.assertEqual(out["corridor"]["mode"], "metric_gsd")
+        t = out["totals"]
+        self.assertEqual(
+            (t["images"], t["processed"], t["failed"], t["with_target"], t["critical"], t["no_target"]),
+            (3, 2, 1, 2, 2, 0),
+        )
+        self.assertEqual(
+            (t["events"], t["events_critical"], t["events_warn"], t["events_info"], t["annotated_files"]),
+            (4, 2, 0, 2, 2),
+        )
+        by_name = {x["image"]: x for x in out["items"]}
+        self.assertEqual(set(by_name), {"a.jpg", "b.jpg", "broken.jpg"})
+        self.assertTrue(by_name["a.jpg"]["ok"])
+        self.assertEqual(by_name["a.jpg"]["summary"]["counts"]["critical"], 1)
+        self.assertEqual(by_name["a.jpg"]["corridor"]["buffer_px"], 160.0)
+        self.assertEqual(by_name["broken.jpg"]["error"], "invalid_image")
+        self.assertEqual([x["review_id"] for x in ledger.list_items()], ["svc-0002", "svc-0001"])
+        self.assertEqual({x["track"] for x in ledger.list_items()}, {"corridor"})
+        self.assertEqual(ledger.totals()["corridor_with_target"], 2)
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(out["annotated_zip_b64"]))) as az:
+            self.assertEqual(sorted(az.namelist()), ["a_annotated.jpg", "b_annotated.jpg"])
+
+        empty_svc = CorridorInspectionService(FakeCorridorPredictor(COR_DETS))
+        filtered = empty_svc.inspect_batch_zip(data, corridor_polygon=POLYGON, conf=0.95)
+        self.assertEqual(filtered["totals"]["processed"], 2)
+        self.assertEqual(filtered["totals"]["with_target"], 0)
+        self.assertEqual(filtered["totals"]["events"], 0)
+        self.assertNotIn("annotated_zip_b64", filtered)
+
+    def test_inspect_batch_zip_validation_errors(self):
+        img = checkerboard_jpeg()
+        good_zip = make_zip([("a.jpg", img)])
+        svc = CorridorInspectionService(
+            FakeCorridorPredictor([]), max_batch_upload_bytes=2048, max_batch_images=2,
+        )
+        cases = [
+            (b"", POLYGON, {}, 400, "empty_zip"),
+            (b"x" * 3000, POLYGON, {}, 413, "payload_too_large"),
+            (b"not a zip", POLYGON, {}, 400, "invalid_zip"),
+            (make_zip([("notes.txt", b"x")]), POLYGON, {}, 400, "empty_zip"),
+            (good_zip, [[0.1, 0.1], [0.2, 0.2]], {}, 400, "invalid_corridor"),
+            (good_zip, POLYGON, {"conf": 2}, 400, "invalid_conf"),
+            (good_zip, POLYGON, {"gsd_cm_per_px": 0}, 400, "invalid_gsd"),
+            (good_zip, POLYGON, {"buffer_m": 0}, 400, "invalid_buffer"),
+        ]
+        for data, poly, kwargs, status, code in cases:
+            with self.subTest(code=code):
+                with self.assertRaises(ServiceError) as ctx:
+                    svc.inspect_batch_zip(data, corridor_polygon=poly, **kwargs)
+                self.assertEqual((ctx.exception.status, ctx.exception.code), (status, code))
+        many = CorridorInspectionService(FakeCorridorPredictor([]), max_batch_images=2)
+        with self.assertRaises(ServiceError) as ctx:
+            many.inspect_batch_zip(
+                make_zip([(f"{i}.jpg", img) for i in range(3)]), corridor_polygon=POLYGON,
+            )
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (413, "too_many_images"))
+        # 单张超过 max_upload_bytes：记为失败项，不中断整批
+        tiny = CorridorInspectionService(FakeCorridorPredictor(COR_DETS), max_upload_bytes=128)
+        out = tiny.inspect_batch_zip(
+            make_zip([("a.jpg", img), ("b.jpg", img)]), corridor_polygon=POLYGON,
+        )
+        self.assertEqual((out["totals"]["processed"], out["totals"]["failed"]), (0, 2))
+        self.assertEqual(out["items"][0]["error"], "payload_too_large")
+
+
 class TestUnifiedServiceHTTP(unittest.TestCase):
     def make_server(self, with_corridor=True):
         ledger = ReviewLedger()
@@ -257,6 +352,59 @@ class TestUnifiedServiceHTTP(unittest.TestCase):
         self.assertEqual(exported["totals"]["flagged"], 1)
         self.assertEqual({x["track"] for x in exported["review_queue"]}, {"insulator", "corridor"})
 
+    def test_corridor_batch_http_and_export(self):
+        port, _ = self.make_server(with_corridor=True)
+        base = f"http://127.0.0.1:{port}"
+        with urllib.request.urlopen(base + "/health", timeout=5) as r:
+            health = json.loads(r.read())
+        self.assertEqual(health["endpoints"]["corridor_inspect_batch"], "POST /api/corridor/inspect_batch")
+        with urllib.request.urlopen(base + "/corridor", timeout=5) as r:
+            page = r.read().decode("utf-8")
+        self.assertIn("/api/corridor/inspect_batch", page)
+        self.assertIn('id="zipfile"', page)
+        img = checkerboard_jpeg()
+        zdata = make_zip([("a.jpg", img), ("b.jpg", img), ("bad.jpg", b"x"), ("note.txt", b"x")])
+        qs = urllib.parse.urlencode({
+            "corridor_polygon": json.dumps(POLYGON),
+            "gsd_cm_per_px": "5.0", "buffer_m": "8.0", "conf": "0.25", "include_annotated": "1",
+        })
+        req = urllib.request.Request(
+            base + "/api/corridor/inspect_batch?" + qs, data=zdata,
+            method="POST", headers={"Content-Type": "application/zip"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            out = json.loads(r.read())
+        self.assertEqual(r.status, 200)
+        t = out["totals"]
+        self.assertEqual((t["images"], t["processed"], t["failed"], t["events"], t["annotated_files"]), (3, 2, 1, 4, 2))
+        self.assertEqual(out["corridor"]["mode"], "metric_gsd")
+        self.assertEqual([x["review_id"] for x in out["items"] if x["ok"]], ["svc-0001", "svc-0002"])
+        with urllib.request.urlopen(base + "/api/reviews", timeout=5) as r:
+            reviews = json.loads(r.read())
+        self.assertEqual(reviews["totals"]["items"], 2)
+        self.assertEqual(reviews["totals"]["corridor_items"], 2)
+        self.assertEqual(reviews["totals"]["corridor_with_target"], 2)
+
+        err_cases = [
+            ("/api/corridor/inspect_batch?conf=0.25", zdata, "application/zip", 400, "invalid_corridor"),
+            ("/api/corridor/inspect_batch?corridor_polygon=notjson", zdata, "application/zip", 400, "invalid_corridor"),
+            ("/api/corridor/inspect_batch?corridor_polygon=" + urllib.parse.quote(json.dumps(POLYGON)) + "&conf=abc",
+             zdata, "application/zip", 400, "invalid_query"),
+            ("/api/corridor/inspect_batch?corridor_polygon=" + urllib.parse.quote(json.dumps(POLYGON)),
+             b"not a zip", "application/zip", 400, "invalid_zip"),
+            ("/api/corridor/inspect_batch?corridor_polygon=" + urllib.parse.quote(json.dumps(POLYGON)),
+             zdata, "text/plain", 415, "unsupported_media_type"),
+        ]
+        for path, data, ctype, status, code in err_cases:
+            with self.subTest(code=code):
+                req = urllib.request.Request(
+                    base + path, data=data, method="POST", headers={"Content-Type": ctype},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=10)
+                self.assertEqual(ctx.exception.code, status)
+                self.assertEqual(json.loads(ctx.exception.read())["error"], code)
+
     def test_corridor_disabled_and_http_errors(self):
         port, _ = self.make_server(with_corridor=False)
         base = f"http://127.0.0.1:{port}"
@@ -268,6 +416,8 @@ class TestUnifiedServiceHTTP(unittest.TestCase):
         cases = [
             ("GET", "/corridor", None, None, 503, "track_disabled"),
             ("POST", "/api/corridor/inspect", json.dumps(payload).encode(), "application/json", 503, "track_disabled"),
+            ("POST", "/api/corridor/inspect_batch?corridor_polygon=" + urllib.parse.quote(json.dumps(POLYGON)),
+             b"zip", "application/zip", 503, "track_disabled"),
         ]
         for method, path, data, ctype, status, code in cases:
             with self.subTest(path=path):
