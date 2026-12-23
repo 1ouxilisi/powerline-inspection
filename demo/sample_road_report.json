@@ -1,12 +1,13 @@
 {
   "project": "powerline-uav-inspection",
   "task": "电力线路走廊外部隐患巡检（航拍目标检测代理任务）",
-  "generated_at": "2026-12-23T11:36:53",
+  "generated_at": "2026-12-23T11:41:15",
   "image": "demo/sample_road.jpg",
   "image_size": [
     1920,
     1080
   ],
+  "context": {},
   "corridor": {
     "polygon_norm": [
       [

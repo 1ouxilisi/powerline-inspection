@@ -8,6 +8,7 @@
 
 - 输入：单张航拍 RGB 图像；归一化走廊多边形 JSON；YOLO11n 权重。
 - 输出：`*_annotated.jpg`（走廊叠加 + 分级框）；`*_report.json`（模型元数据、summary、逐事件 bbox/score/reason）。
+- 批处理：一次加载权重处理多张图，输出 `batch_report.json`、`batch_summary.csv`、`index.html` 看板；排序按最高等级 → critical 数 → 最高分。
 - 事件分级：`critical` / `warn` / `info`；报告强制 `human_review_required=true`。
 
 ## 底座评测（旧 UAV 项目，VisDrone 子集）
@@ -39,6 +40,6 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（7 项，不依赖权重）。
+- 单测：`python3 -m unittest discover -s tests -v`（10 项，不依赖权重）。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。

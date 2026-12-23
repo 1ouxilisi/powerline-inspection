@@ -1,0 +1,411 @@
+{
+  "project": "powerline-uav-inspection",
+  "report_type": "batch",
+  "manifest": "demo_sortie_3_frames",
+  "generated_at": "2026-12-23T11:39:49",
+  "totals": {
+    "images": 3,
+    "events": 87,
+    "critical": 9,
+    "warn": 15,
+    "info": 63
+  },
+  "images_with_critical": 3,
+  "items": [
+    {
+      "id": "frame_02999",
+      "image": "sample_road.jpg",
+      "context": {
+        "line_id": "DEMO-LINE-01",
+        "tower_span": "001-002",
+        "source": "VisDrone2019-DET-val/0000001_02999_d_0000005"
+      },
+      "image_size": [
+        1920,
+        1080
+      ],
+      "summary": {
+        "total": 34,
+        "counts": {
+          "critical": 4,
+          "warn": 5,
+          "info": 25
+        },
+        "max_level": "critical",
+        "top_events": [
+          {
+            "class_name": "car",
+            "confidence": 0.9023,
+            "bbox_px": [
+              868.8,
+              571.2,
+              925.2,
+              663.8
+            ],
+            "center_norm": [
+              0.4672,
+              0.5718
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0487,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 81.2,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.8821,
+            "bbox_px": [
+              948.0,
+              590.0,
+              1012.0,
+              683.7
+            ],
+            "center_norm": [
+              0.5104,
+              0.5897
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0931,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 79.4,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.84,
+            "bbox_px": [
+              704.8,
+              344.6,
+              802.2,
+              409.6
+            ],
+            "center_norm": [
+              0.3924,
+              0.3492
+            ],
+            "inside_corridor": false,
+            "boundary_distance_ratio": 0.0092,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 75.6,
+            "level": "critical",
+            "reason": "目标位于走廊缓冲区近端"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.7954,
+            "bbox_px": [
+              746.1,
+              323.1,
+              828.0,
+              377.6
+            ],
+            "center_norm": [
+              0.4099,
+              0.3244
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0103,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 71.6,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.7606,
+            "bbox_px": [
+              869.2,
+              704.5,
+              942.2,
+              813.2
+            ],
+            "center_norm": [
+              0.4717,
+              0.7027
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0883,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 68.5,
+            "level": "warn",
+            "reason": "目标中心位于线路走廊内"
+          }
+        ]
+      },
+      "annotated_rel": "items/frame_02999_annotated.jpg",
+      "report_rel": "items/frame_02999_report.json"
+    },
+    {
+      "id": "frame_03499",
+      "image": "sample_road_b.jpg",
+      "context": {
+        "line_id": "DEMO-LINE-01",
+        "tower_span": "002-003",
+        "source": "VisDrone2019-DET-val/0000001_03499_d_0000006"
+      },
+      "image_size": [
+        1920,
+        1080
+      ],
+      "summary": {
+        "total": 23,
+        "counts": {
+          "critical": 3,
+          "warn": 7,
+          "info": 13
+        },
+        "max_level": "critical",
+        "top_events": [
+          {
+            "class_name": "car",
+            "confidence": 0.8555,
+            "bbox_px": [
+              948.2,
+              354.4,
+              989.8,
+              419.1
+            ],
+            "center_norm": [
+              0.5047,
+              0.3581
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0047,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 77.0,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.8428,
+            "bbox_px": [
+              1040.3,
+              160.7,
+              1122.6,
+              194.3
+            ],
+            "center_norm": [
+              0.5633,
+              0.1643
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0633,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 75.9,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.7847,
+            "bbox_px": [
+              1012.4,
+              303.8,
+              1054.6,
+              356.6
+            ],
+            "center_norm": [
+              0.5383,
+              0.3057
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0383,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 70.6,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "van",
+            "confidence": 0.7576,
+            "bbox_px": [
+              1050.5,
+              993.5,
+              1134.8,
+              1080.0
+            ],
+            "center_norm": [
+              0.5691,
+              0.96
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0225,
+            "proximity": 1.0,
+            "class_weight": 0.85,
+            "risk_score": 64.4,
+            "level": "warn",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.6391,
+            "bbox_px": [
+              1152.9,
+              155.4,
+              1216.7,
+              184.9
+            ],
+            "center_norm": [
+              0.6171,
+              0.1575
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0886,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 57.5,
+            "level": "warn",
+            "reason": "目标中心位于线路走廊内"
+          }
+        ]
+      },
+      "annotated_rel": "items/frame_03499_annotated.jpg",
+      "report_rel": "items/frame_03499_report.json"
+    },
+    {
+      "id": "frame_03999",
+      "image": "sample_road_c.jpg",
+      "context": {
+        "line_id": "DEMO-LINE-01",
+        "tower_span": "003-004",
+        "source": "VisDrone2019-DET-val/0000001_03999_d_0000007"
+      },
+      "image_size": [
+        1920,
+        1080
+      ],
+      "summary": {
+        "total": 30,
+        "counts": {
+          "critical": 2,
+          "warn": 3,
+          "info": 25
+        },
+        "max_level": "critical",
+        "top_events": [
+          {
+            "class_name": "car",
+            "confidence": 0.8895,
+            "bbox_px": [
+              977.7,
+              949.8,
+              1060.3,
+              1080.0
+            ],
+            "center_norm": [
+              0.5307,
+              0.9397
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0339,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 80.1,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "car",
+            "confidence": 0.861,
+            "bbox_px": [
+              948.6,
+              765.1,
+              1017.2,
+              888.7
+            ],
+            "center_norm": [
+              0.5119,
+              0.7657
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0339,
+            "proximity": 1.0,
+            "class_weight": 0.9,
+            "risk_score": 77.5,
+            "level": "critical",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "motor",
+            "confidence": 0.7393,
+            "bbox_px": [
+              920.3,
+              560.3,
+              941.9,
+              602.2
+            ],
+            "center_norm": [
+              0.4849,
+              0.5382
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0289,
+            "proximity": 1.0,
+            "class_weight": 0.75,
+            "risk_score": 55.4,
+            "level": "warn",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "motor",
+            "confidence": 0.6314,
+            "bbox_px": [
+              838.9,
+              469.9,
+              881.8,
+              500.4
+            ],
+            "center_norm": [
+              0.4481,
+              0.4492
+            ],
+            "inside_corridor": true,
+            "boundary_distance_ratio": 0.0524,
+            "proximity": 1.0,
+            "class_weight": 0.75,
+            "risk_score": 47.4,
+            "level": "warn",
+            "reason": "目标中心位于线路走廊内"
+          },
+          {
+            "class_name": "motor",
+            "confidence": 0.6095,
+            "bbox_px": [
+              964.5,
+              437.0,
+              982.3,
+              472.1
+            ],
+            "center_norm": [
+              0.507,
+              0.4209
+            ],
+            "inside_corridor": false,
+            "boundary_distance_ratio": 0.0085,
+            "proximity": 0.9675,
+            "class_weight": 0.75,
+            "risk_score": 44.2,
+            "level": "warn",
+            "reason": "目标位于走廊缓冲区近端"
+          }
+        ]
+      },
+      "annotated_rel": "items/frame_03999_annotated.jpg",
+      "report_rel": "items/frame_03999_report.json"
+    }
+  ],
+  "human_review_required": true,
+  "scope_note": "批处理演示沿用了 VisDrone 交通目标检测模型，仅验证“多图巡检 → 走廊外部隐患分级 → 风险排序 → 人工复核”链路，不代表电力设备本体缺陷检测或生产验收结论。"
+}

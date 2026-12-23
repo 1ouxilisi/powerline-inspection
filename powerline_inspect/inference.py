@@ -15,36 +15,65 @@ LEVEL_COLORS = {
 }
 
 
-def predict_detections(weights: str, image_path: str, *, imgsz: int = 960,
-                       conf: float = 0.25, iou: float = 0.7,
-                       max_det: int = 300) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """用 YOLO 权重推理一张图，返回检测列表与模型元数据。"""
-    from ultralytics import YOLO  # 延迟导入，便于只跑规则单测
+def load_model(weights: str):
+    """加载 YOLO 模型一次，供批处理多图复用。"""
+    from ultralytics import YOLO
 
-    model = YOLO(weights)
+    return YOLO(weights)
+
+
+def predict_with_model(
+    model,
+    image_path: str,
+    *,
+    weights_name: str = "",
+    imgsz: int = 960,
+    conf: float = 0.25,
+    iou: float = 0.7,
+    max_det: int = 300,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """用已加载模型推理单张图，返回检测列表与可写入报告的元数据。"""
     results = model.predict(
         source=image_path, imgsz=imgsz, conf=conf, iou=iou,
         max_det=max_det, verbose=False,
     )
-    if not results:
-        return [], {"weights": str(weights), "imgsz": imgsz, "conf": conf,
-                    "iou": iou, "max_det": max_det, "names": {}}
-    r = results[0]
-    names = {int(k): str(v) for k, v in r.names.items()}
+    names: dict[int, str] = {}
     dets: list[dict[str, Any]] = []
-    if r.boxes is not None and len(r.boxes) > 0:
-        xyxy = r.boxes.xyxy.cpu().numpy()
-        cls = r.boxes.cls.cpu().numpy().astype(int)
-        confs = r.boxes.conf.cpu().numpy()
-        for box, c, p in zip(xyxy, cls, confs):
-            dets.append({
-                "class_name": names.get(int(c), str(int(c))),
-                "confidence": float(p),
-                "bbox": [float(v) for v in box],
-            })
-    meta = {"weights": str(weights), "imgsz": imgsz, "conf": conf,
-            "iou": iou, "max_det": max_det, "names": names}
+    if results:
+        r = results[0]
+        names = {int(k): str(v) for k, v in r.names.items()}
+        if r.boxes is not None and len(r.boxes) > 0:
+            xyxy = r.boxes.xyxy.cpu().numpy()
+            cls = r.boxes.cls.cpu().numpy().astype(int)
+            confs = r.boxes.conf.cpu().numpy()
+            for box, c, p in zip(xyxy, cls, confs):
+                dets.append({
+                    "class_name": names.get(int(c), str(int(c))),
+                    "confidence": float(p),
+                    "bbox": [float(v) for v in box],
+                })
+    meta = {
+        "weights": weights_name,
+        "imgsz": imgsz,
+        "conf": conf,
+        "iou": iou,
+        "max_det": max_det,
+        "names": names,
+    }
     return dets, meta
+
+
+def predict_detections(weights: str, image_path: str, *, imgsz: int = 960,
+                       conf: float = 0.25, iou: float = 0.7,
+                       max_det: int = 300) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """加载权重并推理一张图（单图入口，保持向后兼容）。"""
+    import os
+
+    model = load_model(weights)
+    return predict_with_model(
+        model, image_path, weights_name=os.path.basename(weights),
+        imgsz=imgsz, conf=conf, iou=iou, max_det=max_det,
+    )
 
 
 def annotate(image_path: str, events: list[dict[str, Any]],
@@ -86,15 +115,30 @@ def run_inspection(
     *,
     imgsz: int = 960,
     buffer_ratio: float = 0.12,
+    model=None,
+    weights_name: str | None = None,
+    artifact_stem: str | None = None,
+    image_label: str | None = None,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """推理 → 规则分级 → 保存标注图/JSON，返回报告 dict。"""
+    """推理 → 规则分级 → 保存标注图/JSON，返回报告 dict。
+
+    传入 model 可复用已加载权重，避免批处理逐图重复加载。
+    """
     import json
     from datetime import datetime
     from pathlib import Path
 
-    dets, meta = predict_detections(weights, image_path, imgsz=imgsz)
+    if model is None:
+        dets, meta = predict_detections(weights, image_path, imgsz=imgsz)
+    else:
+        label = weights_name or Path(weights).name
+        dets, meta = predict_with_model(
+            model, image_path, weights_name=label, imgsz=imgsz,
+        )
     meta = dict(meta)
-    meta["weights"] = Path(weights).name  # 报告不写本机绝对路径
+    meta["weights"] = Path(weights_name or meta.get("weights") or weights).name
+
     img = cv2.imread(image_path)
     if img is None:
         raise FileNotFoundError(f"无法读取图像: {image_path}")
@@ -106,7 +150,7 @@ def run_inspection(
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    stem = Path(image_path).stem
+    stem = artifact_stem or Path(image_path).stem
     annotated_path = out / f"{stem}_annotated.jpg"
     annotated = annotate(image_path, events, corridor_norm)
     cv2.imwrite(str(annotated_path), annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
@@ -115,8 +159,9 @@ def run_inspection(
         "project": "powerline-uav-inspection",
         "task": "电力线路走廊外部隐患巡检（航拍目标检测代理任务）",
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "image": str(image_path),
+        "image": image_label if image_label is not None else str(image_path),
         "image_size": [w, h],
+        "context": context or {},
         "corridor": {
             "polygon_norm": corridor_norm,
             "buffer_ratio": buffer_ratio,

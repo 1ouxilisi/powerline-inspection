@@ -1,0 +1,47 @@
+{
+  "name": "demo_sortie_3_frames",
+  "note": "3 张 VisDrone 公开航拍样例组成的批处理链路演示；每张图各自带演示走廊多边形，非同一真实线路，也不代表地理坐标。",
+  "items": [
+    {
+      "id": "frame_02999",
+      "image": "sample_road.jpg",
+      "line_id": "DEMO-LINE-01",
+      "tower_span": "001-002",
+      "source": "VisDrone2019-DET-val/0000001_02999_d_0000005",
+      "corridor": [
+        [0.37, 0.0],
+        [0.54, 0.0],
+        [0.61, 0.55],
+        [0.58, 1.0],
+        [0.27, 1.0],
+        [0.42, 0.55]
+      ]
+    },
+    {
+      "id": "frame_03499",
+      "image": "sample_road_b.jpg",
+      "line_id": "DEMO-LINE-01",
+      "tower_span": "002-003",
+      "source": "VisDrone2019-DET-val/0000001_03499_d_0000006",
+      "corridor": [
+        [0.50, 0.0],
+        [0.76, 0.0],
+        [0.82, 1.0],
+        [0.50, 1.0]
+      ]
+    },
+    {
+      "id": "frame_03999",
+      "image": "sample_road_c.jpg",
+      "line_id": "DEMO-LINE-01",
+      "tower_span": "003-004",
+      "source": "VisDrone2019-DET-val/0000001_03999_d_0000007",
+      "corridor": [
+        [0.25, 0.08],
+        [0.45, 0.08],
+        [0.58, 1.0],
+        [0.22, 1.0]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,805 @@
+{
+  "project": "powerline-uav-inspection",
+  "task": "电力线路走廊外部隐患巡检（航拍目标检测代理任务）",
+  "generated_at": "2026-12-23T11:39:49",
+  "image": "sample_road_c.jpg",
+  "image_size": [
+    1920,
+    1080
+  ],
+  "context": {
+    "line_id": "DEMO-LINE-01",
+    "tower_span": "003-004",
+    "source": "VisDrone2019-DET-val/0000001_03999_d_0000007"
+  },
+  "corridor": {
+    "polygon_norm": [
+      [
+        0.25,
+        0.08
+      ],
+      [
+        0.45,
+        0.08
+      ],
+      [
+        0.58,
+        1.0
+      ],
+      [
+        0.22,
+        1.0
+      ]
+    ],
+    "buffer_ratio": 0.12
+  },
+  "model": {
+    "weights": "uav_y11n_960_v31_best.pt",
+    "imgsz": 960,
+    "conf": 0.25,
+    "iou": 0.7,
+    "max_det": 300,
+    "names": {
+      "0": "pedestrian",
+      "1": "people",
+      "2": "bicycle",
+      "3": "car",
+      "4": "van",
+      "5": "truck",
+      "6": "tricycle",
+      "7": "awning-tricycle",
+      "8": "bus",
+      "9": "motor"
+    }
+  },
+  "summary": {
+    "total": 30,
+    "counts": {
+      "critical": 2,
+      "warn": 3,
+      "info": 25
+    },
+    "max_level": "critical",
+    "top_events": [
+      {
+        "class_name": "car",
+        "confidence": 0.8895,
+        "bbox_px": [
+          977.7,
+          949.8,
+          1060.3,
+          1080.0
+        ],
+        "center_norm": [
+          0.5307,
+          0.9397
+        ],
+        "inside_corridor": true,
+        "boundary_distance_ratio": 0.0339,
+        "proximity": 1.0,
+        "class_weight": 0.9,
+        "risk_score": 80.1,
+        "level": "critical",
+        "reason": "目标中心位于线路走廊内"
+      },
+      {
+        "class_name": "car",
+        "confidence": 0.861,
+        "bbox_px": [
+          948.6,
+          765.1,
+          1017.2,
+          888.7
+        ],
+        "center_norm": [
+          0.5119,
+          0.7657
+        ],
+        "inside_corridor": true,
+        "boundary_distance_ratio": 0.0339,
+        "proximity": 1.0,
+        "class_weight": 0.9,
+        "risk_score": 77.5,
+        "level": "critical",
+        "reason": "目标中心位于线路走廊内"
+      },
+      {
+        "class_name": "motor",
+        "confidence": 0.7393,
+        "bbox_px": [
+          920.3,
+          560.3,
+          941.9,
+          602.2
+        ],
+        "center_norm": [
+          0.4849,
+          0.5382
+        ],
+        "inside_corridor": true,
+        "boundary_distance_ratio": 0.0289,
+        "proximity": 1.0,
+        "class_weight": 0.75,
+        "risk_score": 55.4,
+        "level": "warn",
+        "reason": "目标中心位于线路走廊内"
+      },
+      {
+        "class_name": "motor",
+        "confidence": 0.6314,
+        "bbox_px": [
+          838.9,
+          469.9,
+          881.8,
+          500.4
+        ],
+        "center_norm": [
+          0.4481,
+          0.4492
+        ],
+        "inside_corridor": true,
+        "boundary_distance_ratio": 0.0524,
+        "proximity": 1.0,
+        "class_weight": 0.75,
+        "risk_score": 47.4,
+        "level": "warn",
+        "reason": "目标中心位于线路走廊内"
+      },
+      {
+        "class_name": "motor",
+        "confidence": 0.6095,
+        "bbox_px": [
+          964.5,
+          437.0,
+          982.3,
+          472.1
+        ],
+        "center_norm": [
+          0.507,
+          0.4209
+        ],
+        "inside_corridor": false,
+        "boundary_distance_ratio": 0.0085,
+        "proximity": 0.9675,
+        "class_weight": 0.75,
+        "risk_score": 44.2,
+        "level": "warn",
+        "reason": "目标位于走廊缓冲区近端"
+      }
+    ]
+  },
+  "events": [
+    {
+      "class_name": "car",
+      "confidence": 0.8895,
+      "bbox_px": [
+        977.7,
+        949.8,
+        1060.3,
+        1080.0
+      ],
+      "center_norm": [
+        0.5307,
+        0.9397
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0339,
+      "proximity": 1.0,
+      "class_weight": 0.9,
+      "risk_score": 80.1,
+      "level": "critical",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "car",
+      "confidence": 0.861,
+      "bbox_px": [
+        948.6,
+        765.1,
+        1017.2,
+        888.7
+      ],
+      "center_norm": [
+        0.5119,
+        0.7657
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0339,
+      "proximity": 1.0,
+      "class_weight": 0.9,
+      "risk_score": 77.5,
+      "level": "critical",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.7393,
+      "bbox_px": [
+        920.3,
+        560.3,
+        941.9,
+        602.2
+      ],
+      "center_norm": [
+        0.4849,
+        0.5382
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0289,
+      "proximity": 1.0,
+      "class_weight": 0.75,
+      "risk_score": 55.4,
+      "level": "warn",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.6314,
+      "bbox_px": [
+        838.9,
+        469.9,
+        881.8,
+        500.4
+      ],
+      "center_norm": [
+        0.4481,
+        0.4492
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0524,
+      "proximity": 1.0,
+      "class_weight": 0.75,
+      "risk_score": 47.4,
+      "level": "warn",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.6095,
+      "bbox_px": [
+        964.5,
+        437.0,
+        982.3,
+        472.1
+      ],
+      "center_norm": [
+        0.507,
+        0.4209
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0085,
+      "proximity": 0.9675,
+      "class_weight": 0.75,
+      "risk_score": 44.2,
+      "level": "warn",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.6068,
+      "bbox_px": [
+        964.8,
+        430.0,
+        981.2,
+        463.8
+      ],
+      "center_norm": [
+        0.5068,
+        0.4138
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0093,
+      "proximity": 0.9578,
+      "class_weight": 0.6,
+      "risk_score": 34.9,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "pedestrian",
+      "confidence": 0.4858,
+      "bbox_px": [
+        779.2,
+        823.3,
+        798.9,
+        878.2
+      ],
+      "center_norm": [
+        0.411,
+        0.7877
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.1194,
+      "proximity": 1.0,
+      "class_weight": 0.65,
+      "risk_score": 31.6,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.4922,
+      "bbox_px": [
+        921.1,
+        556.4,
+        942.6,
+        597.2
+      ],
+      "center_norm": [
+        0.4853,
+        0.5341
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.028,
+      "proximity": 1.0,
+      "class_weight": 0.6,
+      "risk_score": 29.5,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.3961,
+      "bbox_px": [
+        1001.5,
+        584.5,
+        1026.4,
+        627.6
+      ],
+      "center_norm": [
+        0.5281,
+        0.5612
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0098,
+      "proximity": 0.9724,
+      "class_weight": 0.75,
+      "risk_score": 28.9,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.3719,
+      "bbox_px": [
+        780.8,
+        632.2,
+        816.7,
+        669.1
+      ],
+      "center_norm": [
+        0.416,
+        0.6025
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.1046,
+      "proximity": 1.0,
+      "class_weight": 0.75,
+      "risk_score": 27.9,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.361,
+      "bbox_px": [
+        993.6,
+        706.6,
+        1016.7,
+        745.8
+      ],
+      "center_norm": [
+        0.5235,
+        0.6724
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0099,
+      "proximity": 1.0,
+      "class_weight": 0.75,
+      "risk_score": 27.1,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.4297,
+      "bbox_px": [
+        840.2,
+        464.8,
+        867.8,
+        498.0
+      ],
+      "center_norm": [
+        0.4448,
+        0.4457
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0552,
+      "proximity": 1.0,
+      "class_weight": 0.6,
+      "risk_score": 25.8,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "car",
+      "confidence": 0.2918,
+      "bbox_px": [
+        897.0,
+        92.5,
+        922.8,
+        131.2
+      ],
+      "center_norm": [
+        0.4739,
+        0.1036
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.02,
+      "proximity": 0.8896,
+      "class_weight": 0.9,
+      "risk_score": 23.4,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.378,
+      "bbox_px": [
+        1031.1,
+        557.2,
+        1054.3,
+        598.3
+      ],
+      "center_norm": [
+        0.5431,
+        0.535
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0279,
+      "proximity": 0.8176,
+      "class_weight": 0.75,
+      "risk_score": 23.2,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.3531,
+      "bbox_px": [
+        996.4,
+        474.9,
+        1012.7,
+        512.5
+      ],
+      "center_norm": [
+        0.5232,
+        0.4571
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0193,
+      "proximity": 0.8743,
+      "class_weight": 0.75,
+      "risk_score": 23.2,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.3816,
+      "bbox_px": [
+        809.6,
+        1018.9,
+        833.7,
+        1080.0
+      ],
+      "center_norm": [
+        0.4279,
+        0.9717
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0159,
+      "proximity": 1.0,
+      "class_weight": 0.6,
+      "risk_score": 22.9,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.3054,
+      "bbox_px": [
+        525.9,
+        999.6,
+        563.1,
+        1055.8
+      ],
+      "center_norm": [
+        0.2836,
+        0.9516
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0272,
+      "proximity": 1.0,
+      "class_weight": 0.75,
+      "risk_score": 22.9,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "tricycle",
+      "confidence": 0.2886,
+      "bbox_px": [
+        952.8,
+        369.6,
+        989.0,
+        407.4
+      ],
+      "center_norm": [
+        0.5057,
+        0.3597
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0157,
+      "proximity": 0.9481,
+      "class_weight": 0.8,
+      "risk_score": 21.9,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.2574,
+      "bbox_px": [
+        466.6,
+        346.3,
+        493.6,
+        380.3
+      ],
+      "center_norm": [
+        0.2501,
+        0.3364
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0084,
+      "proximity": 1.0,
+      "class_weight": 0.75,
+      "risk_score": 19.3,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "pedestrian",
+      "confidence": 0.2937,
+      "bbox_px": [
+        808.9,
+        1019.9,
+        834.9,
+        1080.0
+      ],
+      "center_norm": [
+        0.4281,
+        0.9722
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0156,
+      "proximity": 1.0,
+      "class_weight": 0.65,
+      "risk_score": 19.1,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.3201,
+      "bbox_px": [
+        1002.0,
+        581.3,
+        1025.8,
+        622.9
+      ],
+      "center_norm": [
+        0.5281,
+        0.5575
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0103,
+      "proximity": 0.966,
+      "class_weight": 0.6,
+      "risk_score": 18.6,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "pedestrian",
+      "confidence": 0.2703,
+      "bbox_px": [
+        996.7,
+        694.7,
+        1015.4,
+        744.8
+      ],
+      "center_norm": [
+        0.524,
+        0.6664
+      ],
+      "inside_corridor": true,
+      "boundary_distance_ratio": 0.0086,
+      "proximity": 1.0,
+      "class_weight": 0.65,
+      "risk_score": 17.6,
+      "level": "info",
+      "reason": "目标中心位于线路走廊内"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.3091,
+      "bbox_px": [
+        995.7,
+        471.3,
+        1013.1,
+        510.9
+      ],
+      "center_norm": [
+        0.5231,
+        0.4547
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0196,
+      "proximity": 0.8747,
+      "class_weight": 0.6,
+      "risk_score": 16.2,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.4229,
+      "bbox_px": [
+        1102.8,
+        542.6,
+        1125.6,
+        574.7
+      ],
+      "center_norm": [
+        0.5803,
+        0.5173
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0665,
+      "proximity": 0.4956,
+      "class_weight": 0.75,
+      "risk_score": 15.7,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区远端"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.3502,
+      "bbox_px": [
+        951.9,
+        179.4,
+        964.7,
+        204.5
+      ],
+      "center_norm": [
+        0.4991,
+        0.1777
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0343,
+      "proximity": 0.7423,
+      "class_weight": 0.6,
+      "risk_score": 15.6,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.3231,
+      "bbox_px": [
+        1032.6,
+        553.6,
+        1054.8,
+        591.0
+      ],
+      "center_norm": [
+        0.5436,
+        0.5299
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0291,
+      "proximity": 0.8055,
+      "class_weight": 0.6,
+      "risk_score": 15.6,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.2718,
+      "bbox_px": [
+        951.9,
+        187.9,
+        965.7,
+        212.1
+      ],
+      "center_norm": [
+        0.4994,
+        0.1852
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0335,
+      "proximity": 0.7509,
+      "class_weight": 0.75,
+      "risk_score": 15.3,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.2629,
+      "bbox_px": [
+        953.3,
+        185.2,
+        968.0,
+        209.3
+      ],
+      "center_norm": [
+        0.5003,
+        0.1827
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0347,
+      "proximity": 0.7425,
+      "class_weight": 0.75,
+      "risk_score": 14.6,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "motor",
+      "confidence": 0.2683,
+      "bbox_px": [
+        1063.5,
+        533.8,
+        1080.6,
+        576.0
+      ],
+      "center_norm": [
+        0.5584,
+        0.5138
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0456,
+      "proximity": 0.6565,
+      "class_weight": 0.75,
+      "risk_score": 13.2,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区近端"
+    },
+    {
+      "class_name": "people",
+      "confidence": 0.2706,
+      "bbox_px": [
+        1110.0,
+        530.9,
+        1126.1,
+        568.7
+      ],
+      "center_norm": [
+        0.5823,
+        0.5091
+      ],
+      "inside_corridor": false,
+      "boundary_distance_ratio": 0.0695,
+      "proximity": 0.4554,
+      "class_weight": 0.6,
+      "risk_score": 7.4,
+      "level": "info",
+      "reason": "目标位于走廊缓冲区远端"
+    }
+  ],
+  "human_review_required": true,
+  "scope_note": "模型在 VisDrone 交通目标上训练，本页仅演示电力线路走廊外部隐患（车辆/人员/非机动车接近走廊）的检测与分级，不包含绝缘子、金具、鸟巢、导线断股等电力设备本体缺陷。风险分为归一化像素代理分数，不代表地理米制距离或生产验收结论。"
+}

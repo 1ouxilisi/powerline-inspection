@@ -1,6 +1,6 @@
 # 电力线路无人机巡检 · 走廊外部隐患风险判定（MVP v0.1）
 
-**启动日期：2026-12-23** · 状态：本地闭环已跑通（真实权重推理 + 规则分级 + 标注图 + JSON 报告 + 7 项单测通过）
+**启动日期：2026-12-23** · 状态：单图 + 批处理闭环均已跑通（真实权重推理 + 规则分级 + 标注图 + JSON 报告 + CSV/HTML 巡检看板 + 10 项单测通过）
 
 把已有的 YOLO11n / VisDrone 航拍目标检测能力，落到“电力线路走廊外部隐患巡检”这一应用场景：检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。
 
@@ -12,7 +12,8 @@
 - 用 YOLO11n 权重（`imgsz=960`）检测 VisDrone 10 类目标
 - 按公开、确定性的规则逐目标打分并分级
 - 输出带走廊叠加层和分级框的标注图，以及可审计的 JSON 报告
-- 附带一个真实样例的端到端演示与单元测试
+- **批处理**：一次加载权重处理多张巡检图（支持逐图走廊 manifest），按风险排序，输出 `batch_report.json`、`batch_summary.csv` 和本地 HTML 巡检看板
+- 附带真实样例的端到端演示与单元测试
 
 ## 快速开始
 
@@ -32,6 +33,18 @@ python3 inspect_image.py \
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
+批量巡检（manifest 里每张图各自带走廊多边形，适合不同杆塔区段）：
+
+```bash
+python3 inspect_batch.py \
+  --manifest demo/batch_manifest.json \
+  --weights /path/to/uav_y11n_960_v31_best.pt \
+  --out-dir demo/batch \
+  --imgsz 960
+```
+
+输出在 `demo/batch/`：逐图标注与 JSON 在 `items/`，汇总为 `batch_report.json`、`batch_summary.csv` 和 `index.html`（本地浏览器直接打开看板）。也可以用 `--images-dir <目录> --corridor corridor.example.json` 让目录内图片共用同一走廊配置。
+
 ## 演示结果（真实运行，非手写）
 
 样例：`demo/sample_road.jpg`（VisDrone2019-DET-val 的 1 张公开航拍图，1920×1080），走廊多边形见 `corridor.example.json`。
@@ -42,9 +55,22 @@ python3 inspect_image.py \
 | critical / warn / info | 4 / 5 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical） |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 7/7 通过（阈值、走廊内/外、缓冲区、未知类别、summary） |
+| 单测 | 10/10 通过（规则 7 项 + 批处理 3 项） |
 
 说明：34 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 34 起告警事故；分值用于排序复核，不替代人工判读。
+
+批量演示（3 张 VisDrone 公开航拍图，逐图配置演示走廊，**不是同一真实线路**）：
+
+| 帧 | 严重 / 关注 / 提示 | 最高分事件 |
+|---|---|---|
+| frame_02999 | 4 / 5 / 25 | `car` 81.2 |
+| frame_03499 | 3 / 7 / 13 | `car` 77.0 |
+| frame_03999 | 2 / 3 / 25 | `car` 80.1 |
+| 合计（87 事件） | **9 / 15 / 63** | 3 张图均含 critical 事件 |
+
+批处理产物见 `demo/batch/`；看板截图 `demo/batch/dashboard_screenshot.png`。排序规则：最高等级 → critical 数量 → 最高分。
+
+![批处理巡检看板](demo/batch/dashboard_screenshot.png)
 
 ## 风险规则（v0.1，确定性）
 
@@ -78,15 +104,19 @@ python3 inspect_image.py \
 ```
 powerline-inspection/
 ├── inspect_image.py              # 单图命令行入口
+├── inspect_batch.py              # 批量巡检入口（权重只加载一次）
 ├── corridor.example.json         # 演示走廊多边形（归一化坐标）
+├── demo/
+│   ├── sample_road*.jpg          # VisDrone 公开样例（学术用途）
+│   ├── batch_manifest.json       # 三图批处理 manifest（逐图走廊）
+│   ├── sample_road_annotated.jpg # 单图演示输出
+│   ├── sample_road_report.json
+│   └── batch/                    # 批处理输出：items/ + CSV + JSON + HTML 看板
 ├── powerline_inspect/
 │   ├── rules.py                  # 确定性分级规则与走廊几何判定
-│   └── inference.py              # Ultralytics 推理、标注与报告写出
-├── tests/test_rules.py           # 7 项规则单测（无需加载权重）
-├── demo/
-│   ├── sample_road.jpg           # VisDrone 公开样例（学术用途）
-│   ├── sample_road_annotated.jpg
-│   └── sample_road_report.json
+│   ├── inference.py              # 推理、标注与单图报告（支持复用模型）
+│   └── batch.py                  # 批处理汇总、CSV 与 HTML 看板渲染
+├── tests/                        # 10 项单测（规则 7 + 批处理 3，无需加载权重）
 └── docs/MODEL_CARD.md            # 适用范围、指标与失败模式
 ```
 
