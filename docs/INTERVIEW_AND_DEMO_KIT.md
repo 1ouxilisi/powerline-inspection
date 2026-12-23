@@ -1,0 +1,71 @@
+# 电力巡检项目 · 面试与演示讲解包
+
+**用途**：平台投递、远程面试、客户沟通时，用 30 秒到 2 分钟讲清楚 `powerline-inspection`；所有数字都能在仓库或在线复核单里点开核对。
+
+- 在线复核看板：<https://1ouxilisi.github.io/powerline/>
+- 仓库：<https://github.com/1ouxilisi/powerline-inspection>
+- 一页纸 PDF：`docs/powerline-inspection-one-pager.pdf`
+
+---
+
+## 1. 30 秒版本（电话/初次沟通）
+
+> 我做了一个电力线路无人机巡检原型，分成两条独立的线：轨道 A 用公开 VisDrone 航拍检测器做“线路走廊外部隐患”代理，检测进入走廊的车辆、行人和非机动车，按类别权重 × 置信度 × 邻近度给出三级风险；轨道 B 在公开 CPLID 绝缘子数据集上微调 YOLO11n，直接检测绝缘子串和缺陷候选，验证集 mAP50 0.961，按推荐运行点 50 张缺陷图能检出 48 张。两条线指标不混用，批处理结果汇总成在线复核单，可以在浏览器里标记已复核/存疑并导出 JSON。代码、测试和局限说明都在仓库里。
+
+English (optional):
+> I built a UAV power-line inspection prototype with two deliberately separate tracks: a corridor-hazard proxy on VisDrone (ranking vehicles, pedestrians and bicycles near a normalized corridor polygon), and an insulator-defect detector fine-tuned on the public CPLID dataset (mAP50 0.961; 48/50 defect images detected at the selected operating point). The two tracks never share metrics, and their batch outputs are merged into a live review queue with browser-local review status and JSON export.
+
+---
+
+## 2. 2 分钟演示路径（边点边讲）
+
+1. **打开在线复核单**：先指顶部四张卡——3 张走廊图、5 张绝缘子图、6 条 P1 复核项、人工复核“必需”。说明“这不是生产验收，两个演示批次来自不同公开数据集，不是同一次巡检”。
+2. **点轨道 A 看板**：3 张图合计 84 个事件（严重 9 / 关注 13 / 提示 62），最高分 `car 81.2`；说明走廊是归一化多边形，GSD=5 cm/px、8 m 是演示假设，未提供 GSD 时距离输出 null。
+3. **点轨道 B 看板**：5 张验证图演示（3 张缺陷候选、2 张正常），最高 defect 置信度 0.88；再翻到 README 的完整 170 张核对：48/50 缺陷图、120 正常图 0 误报，49 个 defect 框 = 48 TP + 1 FP（`018` 图多出 1 个框）。
+4. **回到复核单**：把一条改成“已复核”，右上角进度变成 `已复核 1 / 6`；切“已复核”筛选；点“导出复核 JSON”。说明状态只存当前浏览器 `localStorage`，不写回服务器。
+5. **收尾**：打开 `docs/powerline-inspection-one-pager.pdf` 或 README，指出 28 项单测、运行点扫描和限制说明，强调“指标不离开数据边界”。
+
+---
+
+## 3. 高频追问与答法
+
+**问：为什么用车辆/行人检测做电力巡检？这不是交通检测吗？**
+> 对，轨道 A 明确只是“线路走廊外部隐患”的代理任务，不检测电力设备本体缺陷，也不拿 VisDrone 精度冒充电力缺陷精度。真正接近电力设备本体缺陷的是轨道 B：CPLID 上的 `insulator` 与 `defect` 两类检测。分两条线正是为了避免把代理任务包装成电力缺陷能力。
+
+**问：为什么最终选 `conf=0.35`？**
+> 同权重扫描 640/960 与 0.10–0.50 后，640/0.35 在 50 张缺陷图上保持 48 张召回，全验证集只有 1 个额外 defect 框；0.25 会增加到 2 个，0.50 会少检出 1 张（47/50）。如果客户更在意零额外框，可切 0.50，代价是漏 1 张。原始扫描在 `docs/cplid_sweep.json`。
+
+**问：mAP50 0.961 是不是太高，能直接上现场吗？**
+> 不能直接上现场。CPLID 验证集只有 170 张（50 张缺陷图），且缺陷图像部分为合成/扩增；训练只有 4 vCPU 6 轮。这个数字说明在公开数据同分布划分上链路可复现，不代表跨线路、跨相机、跨光照的现场泛化。下一步需要现场复核集和 GSD/相机标定。
+
+**问：GSD 米制距离怎么算，为什么未提供时输出 null？**
+> 提供 `gsd_cm_per_px` 时，缓冲区像素 = `buffer_m × 100 / gsd_cm_per_px`；目标在走廊外时，用边界距离减去半个短边再换算 `edge_distance_m`。没有 GSD 时只用图像宽度比例的归一化代理，`edge_distance_m` 输出 `null`，不伪造米制距离。
+
+**问：统一复核单把两条轨道混在一起排序，分数能直接比吗？**
+> 不能。队列只是按两条轨道各自的 0–100 输出做展示排序，方便演示统一入口；页面脚注和 README 都明确写了，两条轨道模型与数据集不同，分值不代表可比的现场风险。实际落地应该按轨道分别设阈值和 SLA。
+
+**问：这个项目里哪部分最能代表工程能力？**
+> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出 → 28 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
+
+**问：你下一步会补什么？**
+> 优先级：1）真实线路/杆塔与 GSD 标定；2）现场缺陷小样本复核集，做跨域评测；3）多帧去重、复核状态服务端持久化和工单流转；4）ONNX/边缘端延迟与资源基准。不会先堆更多模型，先把现场数据和验收口径补上。
+
+---
+
+## 4. 可直接复用的短文案
+
+**中文私信/邮件一句版**
+> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单、在线可点击复核和 28 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
+
+**English one-liner**
+> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 28 unit tests: https://1ouxilisi.github.io/powerline/
+
+---
+
+## 5. 不要说的话（边界）
+
+- 不说“检测到电力设备缺陷精度 96.1%”而不提 CPLID 验证集规模与合成缺陷。
+- 不说轨道 A 能检测绝缘子、导线、鸟巢或断股。
+- 不说米制距离已经过现场标定。
+- 不说浏览器本地复核状态已经持久化到服务器或已接入工单系统。
+- 不把“统一复核单”的跨轨排序解释为统一风险等级。

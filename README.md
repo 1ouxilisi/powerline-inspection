@@ -6,6 +6,8 @@
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
 
 > 一页纸简介：[`docs/powerline-inspection-one-pager.pdf`](docs/powerline-inspection-one-pager.pdf)（源文件 `docs/one-pager-zh.html`）。
+>
+> 面试/演示讲解：[`docs/INTERVIEW_AND_DEMO_KIT.md`](docs/INTERVIEW_AND_DEMO_KIT.md)（30 秒介绍、2 分钟演示路径、高频追问与边界）。
 
 > **边界先说清楚**：轨道 A 不检测电力设备本体缺陷，也不把 VisDrone 交通类结果包装成电力缺陷精度；轨道 B 只在 CPLID 上微调（缺陷部分含合成图像、验证集 170 张），属于真实数据集上的可复现实验，仍不是现场生产成品。两条线的缺陷/风险结论均不构成生产验收结论，所有报告强制 `human_review_required: true`。
 
@@ -193,7 +195,8 @@ powerline-inspection/
     ├── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
     ├── cplid_val_batch.json      # 轨道 B 170 张验证集批量巡检核对
     ├── one-pager-zh.html         # 一页纸简介源文件
-    └── powerline-inspection-one-pager.pdf  # 一页纸简介（1 页 A4）
+    ├── powerline-inspection-one-pager.pdf  # 一页纸简介（1 页 A4）
+    └── INTERVIEW_AND_DEMO_KIT.md # 面试/演示讲解包
 ```
 
 ## 从 MVP 到真实电力巡检还差什么
