@@ -1,0 +1,124 @@
+{
+  "project": "powerline-uav-inspection",
+  "report_type": "service_latency_bench",
+  "generated_at": "2026-12-23T07:38:46+00:00",
+  "base_url": "http://127.0.0.1:8768",
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "note": "客户端与服务端在同一台主机 CPU 上运行，客户端延迟含序列化/传输/队列等待；不是边缘设备实测。"
+  },
+  "service": {
+    "weights": "cplid_y11n_640.onnx",
+    "corridor_weights": "uav_y11n_960_v31_best.pt",
+    "corridor_enabled": true,
+    "review_items_at_start": 0
+  },
+  "warmup_ok": {
+    "corridor": true,
+    "insulator": true
+  },
+  "requests_per_endpoint": 8,
+  "levels": [
+    {
+      "concurrency": 1,
+      "corridor_inspect": {
+        "requests": 8,
+        "concurrency": 1,
+        "ok": 8,
+        "errors": 0,
+        "error_samples": [],
+        "wall_s": 1.728,
+        "rps": 4.628,
+        "count": 8,
+        "p50_ms": 201.8,
+        "p95_ms": 259.0,
+        "mean_ms": 215.6,
+        "max_ms": 259.0,
+        "response_bytes_max": 991924
+      },
+      "insulator_inspect": {
+        "requests": 8,
+        "concurrency": 1,
+        "ok": 8,
+        "errors": 0,
+        "error_samples": [],
+        "wall_s": 0.734,
+        "rps": 10.902,
+        "count": 8,
+        "p50_ms": 80.0,
+        "p95_ms": 128.6,
+        "mean_ms": 91.5,
+        "max_ms": 128.6,
+        "response_bytes_max": 261245
+      }
+    },
+    {
+      "concurrency": 2,
+      "corridor_inspect": {
+        "requests": 8,
+        "concurrency": 2,
+        "ok": 8,
+        "errors": 0,
+        "error_samples": [],
+        "wall_s": 1.258,
+        "rps": 6.357,
+        "count": 8,
+        "p50_ms": 302.7,
+        "p95_ms": 394.4,
+        "mean_ms": 297.4,
+        "max_ms": 394.4,
+        "response_bytes_max": 991924
+      },
+      "insulator_inspect": {
+        "requests": 8,
+        "concurrency": 2,
+        "ok": 8,
+        "errors": 0,
+        "error_samples": [],
+        "wall_s": 0.618,
+        "rps": 12.95,
+        "count": 8,
+        "p50_ms": 131.2,
+        "p95_ms": 237.2,
+        "mean_ms": 146.6,
+        "max_ms": 237.2,
+        "response_bytes_max": 261245
+      }
+    },
+    {
+      "concurrency": 4,
+      "corridor_inspect": {
+        "requests": 8,
+        "concurrency": 4,
+        "ok": 8,
+        "errors": 0,
+        "error_samples": [],
+        "wall_s": 1.061,
+        "rps": 7.543,
+        "count": 8,
+        "p50_ms": 454.5,
+        "p95_ms": 598.5,
+        "mean_ms": 439.3,
+        "max_ms": 598.5,
+        "response_bytes_max": 991924
+      },
+      "insulator_inspect": {
+        "requests": 8,
+        "concurrency": 4,
+        "ok": 8,
+        "errors": 0,
+        "error_samples": [],
+        "wall_s": 0.589,
+        "rps": 13.574,
+        "count": 8,
+        "p50_ms": 215.1,
+        "p95_ms": 386.4,
+        "mean_ms": 254.3,
+        "max_ms": 386.4,
+        "response_bytes_max": 261245
+      }
+    }
+  ],
+  "scope_note": "本地演示服务的客户端视角延迟基准；服务端推理用线程锁串行调用预测器，并发请求会排队，吞吐不随并发线性增长。主机 CPU 结果不代表 Jetson/瑞芯微等边缘设备性能，也不构成生产容量规划。"
+}

@@ -48,7 +48,7 @@ English (optional):
 > 有 `inspect_sequence.py`：把相邻帧同类事件按 IoU 与中心距贪心关联成 track，输出时间线看板；演示用同一张公开样例图平移裁剪成 3 帧，逐帧 145 个事件合并为 60 条 track（47 条跨帧持续）。这只验证关联与去重逻辑，不是真实飞行视频跟踪精度。
 
 **问：这个项目里哪部分最能代表工程能力？**
-> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出 → 本地 HTTP 服务（单轨绝缘子上传页 + ZIP 批量；双轨入口另含轨道 A 走廊页面/接口；共享单进程复核台账，支持 JSON 落盘与导出）→ 70 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
+> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出 → 本地 HTTP 服务（单轨绝缘子上传页 + ZIP 批量；双轨入口另含轨道 A 走廊页面/接口；共享单进程复核台账，支持 JSON 落盘与导出）→ 73 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
 
 **问：有失败样例吗？漏检和误报在哪？**
 > 有，在在线复核单右上角“已知失败样例（2 漏检 + 1 多框）”。完整 170 张验证集里漏检 `036`、`055`（真值有 1 个 defect，模型 0 个），`018` 真值 1 个框但模型出了 2 个候选（0.86 critical + 0.39 warn，记 1 个 FP）；页面叠了青色 GT 框。我们没为了这 2 张漏检去调默认阈值掩盖问题。后续确实做了 2×2 重叠切片融合实验：同一 170 张验证集、overlap=0.30 时做到 50/50、0 FP，但 overlap 扫 0.20–0.40 时 `036`/`055` 的检出会在 0 和 1 之间翻转，说明小缺陷检出对切片几何很脆弱；又因为配置是在同一验证集上选的、没有独立测试集，所以融合只作为实验分支，不替换默认基线和失败样例页，详见 `docs/cplid_ensemble_val.json`。
@@ -57,7 +57,7 @@ English (optional):
 > 因为证据还不够硬。2×2 融合在同一 170 张验证集、overlap=0.30 时是 50/50、0 FP，但 `036`、`055` 只在特定切片几何下被检出（overlap 0.32 只找回 055，0.20/0.25/0.35/0.40 两个都漏），而且没有独立测试集；这更像“验证集上选出来的脆弱收益”，不适合包装成稳定提升。保留实验 CLI 和完整敏感性 JSON，比直接换默认入口更诚实、也更能说明评测能力。
 
 **问：除了脚本和看板，有没有做成可调用的应用服务？**
-> 有本地 HTTP 服务 `serve_insulator.py`：`GET /` 是上传页，`POST /api/inspect` 接收图片二进制返回缺陷候选、质量状态、标注图 Base64、`review_id` 与 `human_review_required`，`GET /health` 探活；`POST /api/inspect_batch` 接收 ZIP，在内存中按扩展名筛图逐张推理（上限 50 张 / ZIP 32 MB / 解压 128 MB，坏图记失败项不中断整批，可选 `include_annotated=1` 返回标注图 ZIP），实测 3 张验证图 + 1 张坏图 + 文本 + `__MACOSX`：`images 4 / processed 3 / failed 1 / with_defect 1 / critical 1 / normal 2`，坏图 `invalid_image`，文本与 `__MACOSX` 被跳过，成功项自动登记台账。下方是服务端复核台账：`GET /api/reviews` 列表、`POST /api/reviews/{id}/status` 标记待复核/已复核/存疑并写备注、`GET /api/reviews/export` 导出与统一复核单字段兼容的 JSON；传 `--review-log` 时原子写 JSON 文件、重启恢复，默认只存内存。标准库 `ThreadingHTTPServer`，不引入 Web 框架；本地 ONNX 实测单图 `018` 返回 2 个 defect、`036` 0 个、正常图 `0071` 0 个，与批量口径一致；台账登记 4 条后经 `curl` 与浏览器标记 1 已复核 + 1 存疑，重启恢复并导出 `totals = 4 / pending 2 / verified 1 / flagged 1`。另有双轨统一入口 `serve_inspection.py`：同时加载轨道 B ONNX 与轨道 A `uav_y11n_960_v31_best.pt`，新增 `GET /corridor` 页面、`POST /api/corridor/inspect`（JSON：`image_b64` + `corridor_polygon`，可选 `gsd_cm_per_px` / `buffer_m` / `buffer_ratio` / `conf` / `name`）与 `POST /api/corridor/inspect_batch`（原始 ZIP + 查询参数，所有帧共用同一多边形，坏图记失败项，可返回标注图 ZIP），与绝缘子共用同一复核台账；三张样例 ZIP 批量实测 `images 4 / processed 3 / failed 1 / events 85（10/10/65）/ annotated_files 3`；`sample_road.jpg` + 默认多边形 + GSD 5.0/buffer_m 8.0 实测 32 事件（4 critical / 3 warn / 25 info）、`car 81.2`，与既有单图报告一致；去掉 GSD 的归一化代理模式为 34 事件（4/5/25）、`edge_distance_m=null`，差异只是缓冲区几何不同；共享台账实测 2 条走廊 + 1 条绝缘子，导出 `source.tracks` 同时列出两条权重。它只用于本地演示和接口验证，没做鉴权、HTTPS、并发队列、多用户隔离或正式工单，ZIP 也是内存同步批处理而非流式/分布式，不能说是生产服务。GSD/缓冲区仍是调用方假设值，不是现场标定。测试用假预测器覆盖单图服务 + HTTP 8 项、批量检测 5 项、复核台账 6 项、轨道 A 服务 8 项，不依赖权重。
+> 有本地 HTTP 服务 `serve_insulator.py`：`GET /` 是上传页，`POST /api/inspect` 接收图片二进制返回缺陷候选、质量状态、标注图 Base64、`review_id` 与 `human_review_required`，`GET /health` 探活；`POST /api/inspect_batch` 接收 ZIP，在内存中按扩展名筛图逐张推理（上限 50 张 / ZIP 32 MB / 解压 128 MB，坏图记失败项不中断整批，可选 `include_annotated=1` 返回标注图 ZIP），实测 3 张验证图 + 1 张坏图 + 文本 + `__MACOSX`：`images 4 / processed 3 / failed 1 / with_defect 1 / critical 1 / normal 2`，坏图 `invalid_image`，文本与 `__MACOSX` 被跳过，成功项自动登记台账。下方是服务端复核台账：`GET /api/reviews` 列表、`POST /api/reviews/{id}/status` 标记待复核/已复核/存疑并写备注、`GET /api/reviews/export` 导出与统一复核单字段兼容的 JSON；传 `--review-log` 时原子写 JSON 文件、重启恢复，默认只存内存。标准库 `ThreadingHTTPServer`，不引入 Web 框架；本地 ONNX 实测单图 `018` 返回 2 个 defect、`036` 0 个、正常图 `0071` 0 个，与批量口径一致；台账登记 4 条后经 `curl` 与浏览器标记 1 已复核 + 1 存疑，重启恢复并导出 `totals = 4 / pending 2 / verified 1 / flagged 1`。另有双轨统一入口 `serve_inspection.py`：同时加载轨道 B ONNX 与轨道 A `uav_y11n_960_v31_best.pt`，新增 `GET /corridor` 页面、`POST /api/corridor/inspect`（JSON：`image_b64` + `corridor_polygon`，可选 `gsd_cm_per_px` / `buffer_m` / `buffer_ratio` / `conf` / `name`）与 `POST /api/corridor/inspect_batch`（原始 ZIP + 查询参数，所有帧共用同一多边形，坏图记失败项，可返回标注图 ZIP），与绝缘子共用同一复核台账；三张样例 ZIP 批量实测 `images 4 / processed 3 / failed 1 / events 85（10/10/65）/ annotated_files 3`；`sample_road.jpg` + 默认多边形 + GSD 5.0/buffer_m 8.0 实测 32 事件（4 critical / 3 warn / 25 info）、`car 81.2`，与既有单图报告一致；去掉 GSD 的归一化代理模式为 34 事件（4/5/25）、`edge_distance_m=null`，差异只是缓冲区几何不同；共享台账实测 2 条走廊 + 1 条绝缘子，导出 `source.tracks` 同时列出两条权重。另用 `benchmark_service.py` 在 4 vCPU 主机 CPU 上实测（客户端与服务同机、单图、每档 8 个请求、全部 0 错误）：并发 1→2→4 时走廊单图 p50 201.8→302.7→454.5 ms、rps 4.63→6.36→7.54，绝缘子单图 p50 80.0→131.2→215.1 ms、rps 10.90→12.95→13.57——服务端用锁串行调用预测器，HTTP/编解码在锁外，所以并发只小幅提升吞吐、主要增加排队；样本小、两次运行有波动，只作量级参考，不是 SLA 或边缘设备数据。它只用于本地演示和接口验证，没做鉴权、HTTPS、并发队列、多用户隔离或正式工单，ZIP 也是内存同步批处理而非流式/分布式，不能说是生产服务。GSD/缓冲区仍是调用方假设值，不是现场标定。测试用假预测器覆盖单图服务 + HTTP 8 项、批量检测 5 项、复核台账 6 项、轨道 A 服务 8 项、服务基准 3 项，不依赖权重。
 
 **问：推理延迟怎么样，能上边缘设备吗？**
 > 轨道 B 已导出静态 640 ONNX（10.13 MB），在 4 vCPU 主机上用 onnxruntime 测 batch=1 单张：4 线程均值 59.5 ms（P95 64.7 ms），1 线程 80.8 ms。导出后在同一 170 张验证集上复核：mAP50 0.9616、mAP50-95 0.7061，与 PyTorch 的 0.9610 / 0.7088 基本一致，defect mAP50 0.9791，说明转换没有破坏精度。并且直接用 ONNX 权重在完整 170 张验证集上按 conf=0.35 批量巡检，缺陷结果与 PyTorch 完全一致：48/50 缺陷图、120 正常图 0 误报、49 个 defect 框（48 TP + 1 FP，018 多 1 框）。但这只是主机 CPU 延迟，不是 Jetson/瑞芯微实测，也没算图像解码、存储和告警上报，不能直接说已上边缘设备。
@@ -70,10 +70,10 @@ English (optional):
 ## 4. 可直接复用的短文案
 
 **中文私信/邮件一句版**
-> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单、在线可点击复核和 70 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
+> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单、在线可点击复核和 73 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
 
 **English one-liner**
-> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 70 unit tests: https://1ouxilisi.github.io/powerline/
+> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 73 unit tests: https://1ouxilisi.github.io/powerline/
 
 ---
 

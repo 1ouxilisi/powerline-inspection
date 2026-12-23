@@ -163,6 +163,27 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 | 503 | `track_disabled` | 轨道 A 未配置权重时访问 `/corridor`、`/api/corridor/inspect` 或 `/api/corridor/inspect_batch` |
 | 500 | `inference_failed` / `batch_failed` / `ledger_write_failed` / `encode_failed` | 推理内部异常 / 批量内部异常 / 复核台账写盘失败 / 标注图编码失败（不泄漏堆栈给客户端） |
 
+## 延迟与并发基准（`benchmark_service.py`）
+
+`benchmark_service.py` 是客户端视角基准：先向 `/health` 确认服务与权重，再各预热 1 次单图请求（不计入统计），随后按并发档位对 `POST /api/corridor/inspect` 与 `POST /api/inspect` 各发 N 个请求，记录成功/失败数、最近秩 p50/p95、均值、wall time 与 rps，输出 JSON（`docs/service_bench.json`）。
+
+```bash
+python3 benchmark_service.py --base-url http://127.0.0.1:8768 \
+  --corridor-image demo/sample_road.jpg --corridor-config corridor.example.json \
+  --insulator-image /path/to/018.jpg --requests 8 --concurrency 1,2,4 \
+  --out docs/service_bench.json
+```
+
+实测（4 vCPU 主机 CPU、客户端与服务在同一台机器；走廊输入 `sample_road.jpg` 479,237 字节 + 默认多边形 + GSD 5.0 / buffer 8.0，绝缘子输入 `018.jpg` 196,003 字节 / conf 0.35；每端点每档 8 个请求，全部 HTTP 200、0 错误）：
+
+| 并发 | 走廊 p50 / p95 (ms) | 走廊 rps | 绝缘子 p50 / p95 (ms) | 绝缘子 rps |
+|---|---|---|---|---|
+| 1 | 201.8 / 259.0 | 4.63 | 80.0 / 128.6 | 10.90 |
+| 2 | 302.7 / 394.4 | 6.36 | 131.2 / 237.2 | 12.95 |
+| 4 | 454.5 / 598.5 | 7.54 | 215.1 / 386.4 | 13.57 |
+
+解读与边界：服务用线程锁串行调用预测器，但 HTTP 读写、JSON/Base64 编解码与图像质量检查在锁外，所以并发从 1 提到 4 时总吞吐只小幅上升（走廊约 1.6×、绝缘子约 1.24×），远非线性扩展，而 p50 延迟约涨到 2.3–2.7×——并发主要换来排队。每档仅 8 个请求、单次运行，且两次实测波动明显（5 请求/档时走廊 c=1 p50 150.2 ms、c=4 p50 598.9 ms；8 请求/档为 201.8 / 454.5 ms），因此这些数字只用于量级与趋势判断，不是 SLA 或生产容量规划；客户端与服务共享同一台 4 vCPU 主机，结果不代表 Jetson/瑞芯微等边缘设备。
+
 ## 本地实测
 
 用 `cplid_y11n_640.onnx` 启动服务（`--review-log /tmp/svc_review_ledger.json`），浏览器上传、`curl` 与重启验证结果：
@@ -192,7 +213,7 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 70 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 73 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 

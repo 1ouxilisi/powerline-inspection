@@ -114,6 +114,14 @@ def main() -> None:
     assert (ROOT / "docs/service_batch_screenshot.png").is_file(), "missing docs/service_batch_screenshot.png"
     assert (ROOT / "docs/service_corridor_screenshot.png").is_file(), "missing docs/service_corridor_screenshot.png"
     assert (ROOT / "docs/service_corridor_batch_screenshot.png").is_file(), "missing docs/service_corridor_batch_screenshot.png"
+    bench = json.loads((ROOT / "docs/service_bench.json").read_text(encoding="utf-8"))
+    assert bench.get("report_type") == "service_latency_bench"
+    assert [lv["concurrency"] for lv in bench["levels"]] == [1, 2, 4]
+    for lv in bench["levels"]:
+        for key in ("corridor_inspect", "insulator_inspect"):
+            cell = lv[key]
+            assert cell["requests"] == cell["ok"] and cell["errors"] == 0, f"bench failure in {key} c={lv['concurrency']}"
+            assert cell["p50_ms"] is not None and cell["rps"] > 0
     fail = load("demo/failure_cases/failure_cases.json")
     assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
     assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]

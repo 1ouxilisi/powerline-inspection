@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；70 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；73 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -43,7 +43,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 70 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 73 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -125,7 +125,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 70/70 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5 + 轨道 A 服务 8） |
+| 单测 | 73/73 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5 + 轨道 A 服务 8 + 服务基准 3） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -278,7 +278,9 @@ curl -s -X POST -H 'Content-Type: application/json' \
 
 ![轨道 A 走廊 ZIP 批量检测](docs/service_corridor_batch_screenshot.png)
 
-该服务仅作本地演示与接口验证，不做鉴权、HTTPS、限流、并发队列或多用户工单，不是生产部署；单测用假预测器覆盖 HTTP 服务 8 项、复核台账 6 项、批量检测 5 项与轨道 A 服务 8 项，不依赖权重。
+**延迟/并发基准**：`benchmark_service.py` 对运行中的双轨服务各预热 1 次后，按 1/2/4 并发各发 8 个单图请求（走廊 `sample_road.jpg` 479 KB、绝缘子 `018.jpg` 196 KB，4 vCPU 主机 CPU，客户端与服务同机），全部 HTTP 200、0 错误：走廊 p50/p95 为 201.8/259.0 → 302.7/394.4 → 454.5/598.5 ms、rps 4.63 → 6.36 → 7.54；绝缘子 p50/p95 为 80.0/128.6 → 131.2/237.2 → 215.1/386.4 ms、rps 10.90 → 12.95 → 13.57。服务用线程锁串行调用预测器，HTTP/编解码在锁外，因此并发只带来有限吞吐提升和明显排队延迟；每档 8 个请求、单次运行且两次实测有波动（5 请求/档时走廊 c=1 p50 150.2 ms），只作量级参考，不是 SLA 或边缘设备数据。结果见 `docs/service_bench.json`。
+
+该服务仅作本地演示与接口验证，不做鉴权、HTTPS、限流、并发队列或多用户工单，不是生产部署；单测用假预测器覆盖 HTTP 服务 8 项、复核台账 6 项、批量检测 5 项、轨道 A 服务 8 项与服务基准 3 项，不依赖权重。
 
 ## 风险规则（v0.1，确定性）
 
@@ -328,6 +330,7 @@ powerline-inspection/
 ├── eval_insulator_ensemble.py    # 轨道 B：完整 val 融合核对 + overlap 敏感性
 ├── serve_insulator.py            # 轨道 B：本地 HTTP 推理服务（上传页 + 单图/ZIP 批量 + 复核台账）
 ├── serve_inspection.py           # 双轨统一 HTTP 服务（轨道 A 走廊 + 轨道 B 绝缘子，共享台账）
+├── benchmark_service.py          # 运行中服务的客户端视角延迟/并发基准（输出 docs/service_bench.json）
 ├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
 ├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
 ├── verify_onnx_batch.py          # 轨道 B：ONNX 完整验证集批量运行点核对
@@ -355,11 +358,12 @@ powerline-inspection/
 │   ├── service.py                # 本地 HTTP 服务与上传页（单图 + ZIP 批量，标准库）
 │   ├── corridor_service.py       # 轨道 A 走廊 JSON 接口、标注与上传页（复用确定性规则）
 │   ├── review_ledger.py          # 服务端复核台账（内存 + 可选 JSON 原子落盘）
+│   ├── service_bench.py          # 服务基准：最近秩百分位、请求体构造、并发统计
 │   └── sortie.py                 # 统一复核队列、汇总 JSON 与 HTML 渲染
 ├── scripts/
 │   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 70 项单测（无需加载权重）
+├── tests/                        # 73 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
@@ -370,6 +374,7 @@ powerline-inspection/
     ├── cplid_onnx_val_batch.json # 轨道 B ONNX 170 张批量运行点核对
     ├── cplid_onnx_bench.json     # 轨道 B ONNX 主机 CPU 延迟基准
     ├── cplid_onnx_export.json    # 轨道 B ONNX 导出元信息
+    ├── service_bench.json        # 双轨服务 1/2/4 并发延迟与吞吐实测（4 vCPU 主机 CPU）
     ├── one-pager-zh.html         # 一页纸简介源文件
     ├── powerline-inspection-one-pager.pdf  # 一页纸简介（1 页 A4）
     └── INTERVIEW_AND_DEMO_KIT.md # 面试/演示讲解包
