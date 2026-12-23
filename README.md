@@ -1,5 +1,7 @@
 # 电力线路无人机巡检 · 走廊隐患 + 绝缘子缺陷（MVP v0.2）
 
+[![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
+
 **启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单；32 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
@@ -38,6 +40,8 @@ python3 inspect_image.py \
   --out-dir demo \
   --imgsz 960
 ```
+
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 32 项单测；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -243,6 +247,8 @@ powerline-inspection/
     ├── cplid_metrics.json        # 轨道 B 原始评测指标（conf=0.25）
     ├── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
     ├── cplid_val_batch.json      # 轨道 B 170 张验证集批量巡检核对
+    ├── cplid_onnx_bench.json     # 轨道 B ONNX 主机 CPU 延迟基准
+    ├── cplid_onnx_export.json    # 轨道 B ONNX 导出元信息
     ├── one-pager-zh.html         # 一页纸简介源文件
     ├── powerline-inspection-one-pager.pdf  # 一页纸简介（1 页 A4）
     └── INTERVIEW_AND_DEMO_KIT.md # 面试/演示讲解包
