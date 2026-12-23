@@ -1,0 +1,119 @@
+{
+  "project": "powerline-uav-inspection",
+  "report_type": "insulator_batch",
+  "name": "cplid_demo_5_images",
+  "generated_at": "2026-12-23T12:54:20",
+  "totals": {
+    "images": 5,
+    "with_defect": 3,
+    "with_critical": 3,
+    "defects": 3,
+    "critical": 3,
+    "warn": 0,
+    "insulators": 5
+  },
+  "items": [
+    {
+      "id": "123",
+      "image": "123.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "summary": {
+        "defect_count": 1,
+        "critical_count": 1,
+        "warn_count": 0,
+        "insulator_count": 1,
+        "max_defect_confidence": 0.8798,
+        "max_level": "critical",
+        "min_conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "annotated_rel": "items/123_annotated.jpg",
+      "report_rel": "items/123_report.json"
+    },
+    {
+      "id": "010",
+      "image": "010.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "summary": {
+        "defect_count": 1,
+        "critical_count": 1,
+        "warn_count": 0,
+        "insulator_count": 1,
+        "max_defect_confidence": 0.8679,
+        "max_level": "critical",
+        "min_conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "annotated_rel": "items/010_annotated.jpg",
+      "report_rel": "items/010_report.json"
+    },
+    {
+      "id": "000",
+      "image": "000.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "summary": {
+        "defect_count": 1,
+        "critical_count": 1,
+        "warn_count": 0,
+        "insulator_count": 1,
+        "max_defect_confidence": 0.7264,
+        "max_level": "critical",
+        "min_conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "annotated_rel": "items/000_annotated.jpg",
+      "report_rel": "items/000_report.json"
+    },
+    {
+      "id": "0071",
+      "image": "0071.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "summary": {
+        "defect_count": 0,
+        "critical_count": 0,
+        "warn_count": 0,
+        "insulator_count": 1,
+        "max_defect_confidence": null,
+        "max_level": "none",
+        "min_conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "annotated_rel": "items/0071_annotated.jpg",
+      "report_rel": "items/0071_report.json"
+    },
+    {
+      "id": "0094",
+      "image": "0094.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "summary": {
+        "defect_count": 0,
+        "critical_count": 0,
+        "warn_count": 0,
+        "insulator_count": 1,
+        "max_defect_confidence": null,
+        "max_level": "none",
+        "min_conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "annotated_rel": "items/0094_annotated.jpg",
+      "report_rel": "items/0094_report.json"
+    }
+  ],
+  "human_review_required": true,
+  "scope_note": "本批处理在 CPLID 公开数据集微调权重上运行；CPLID 缺陷图像包含合成/扩增样本，模型输出仅为缺陷候选，不能代表现场泛化精度，所有结果均需人工复核。"
+}

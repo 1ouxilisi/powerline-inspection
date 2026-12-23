@@ -1,6 +1,6 @@
 # 电力线路无人机巡检 · 走廊隐患 + 绝缘子缺陷（MVP v0.2）
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调与评测；20 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板；24 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -14,7 +14,7 @@
 - 按公开、确定性的规则逐目标打分并分级
 - 输出带走廊叠加层和分级框的标注图，以及可审计的 JSON 报告
 - **批处理**：一次加载权重处理多张巡检图（支持逐图走廊 manifest），按风险排序，输出 `batch_report.json`、`batch_summary.csv` 和本地 HTML 巡检看板
-- **绝缘子缺陷（轨道 B）**：`prepare_cplid.py` → `train_cplid.py` → `eval_cplid.py` → `inspect_insulator.py`，输出 `insulator`/`defect` 框、分级报告与标注图
+- **绝缘子缺陷（轨道 B）**：`prepare_cplid.py` → `train_cplid.py` → `eval_cplid.py` → `inspect_insulator.py`，支持单图与批量目录，输出 `insulator`/`defect` 框、分级报告、逐图标注与 HTML 看板
 - 附带真实样例的端到端演示与单元测试
 
 ## 快速开始
@@ -62,9 +62,15 @@ python3 sweep_cplid.py --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt \
   --data <YOLO_DIR>/data.yaml --out docs/cplid_sweep.json
 # 4. 单图缺陷巡检
 python3 inspect_insulator.py --image <IMAGE> --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt
+
+# 5. 批量缺陷巡检（目录内全部图像，输出 CSV/JSON/HTML 看板）
+python3 inspect_insulator_batch.py \
+  --images-dir <IMAGE_DIR> \
+  --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt \
+  --out-dir demo/insulator_batch --imgsz 640 --conf 0.35
 ```
 
-轨道 B 的完整数据切分、指标、限制与样例结果见 [`docs/CPLID_FINETUNE.md`](docs/CPLID_FINETUNE.md)。权重与 CPLID 图像不入库，按脚本复现。
+轨道 B 的完整数据切分、指标、限制与样例结果见 [`docs/CPLID_FINETUNE.md`](docs/CPLID_FINETUNE.md)。权重与完整 CPLID 数据集不入库，仓库仅保留 5 张演示用标注图；按脚本复现。
 
 ## 演示结果（真实运行，非手写）
 
@@ -76,7 +82,7 @@ python3 inspect_insulator.py --image <IMAGE> --weights <RUN_DIR>/cplid_y11n_640/
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 13/13 通过（规则 10 项 + 批处理 3 项） |
+| 单测 | 24/24 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -92,6 +98,14 @@ python3 inspect_insulator.py --image <IMAGE> --weights <RUN_DIR>/cplid_y11n_640/
 批处理产物见 `demo/batch/`；看板截图 `demo/batch/dashboard_screenshot.png`。排序规则：最高等级 → critical 数量 → 最高分。
 
 ![批处理巡检看板](demo/batch/dashboard_screenshot.png)
+
+### 轨道 B 批量演示（5 张 CPLID 验证图）
+
+`demo/insulator_batch/` 是同一批处理入口在 CPLID 验证集上的 5 张样例（3 张含缺陷 + 2 张正常，非完整验证集）：3 张均判为 `critical`（最高 defect 置信度 0.88），2 张正常图无缺陷候选，5 张均检出绝缘子串。产物含逐图标注/JSON、`insulator_batch_summary.csv`、`insulator_batch_report.json` 与 HTML 看板。
+
+![绝缘子缺陷批处理看板](demo/insulator_batch/dashboard_screenshot.png)
+
+完整 CPLID 验证集 170 张的批量核对记录在 `docs/cplid_val_batch.json`：48/50 张缺陷图被标记、120 张正常图 0 张被标记；批处理共给出 49 个 defect 框（48 个 TP + 1 个 FP，来自图像 `018` 在 1 个真实缺陷框之外多出的候选框）。图像级结果与 `eval_cplid.py` 的运行点一致。
 
 ## 风险规则（v0.1，确定性）
 
@@ -133,24 +147,28 @@ powerline-inspection/
 ├── eval_cplid.py                 # 轨道 B：指标 + 缺陷运行点评测
 ├── sweep_cplid.py                # 轨道 B：imgsz × conf 全验证集扫描
 ├── inspect_insulator.py          # 轨道 B：绝缘子/缺陷单图巡检（默认 conf 0.35）
+├── inspect_insulator_batch.py    # 轨道 B：绝缘子缺陷批量巡检与看板
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
 │   ├── sample_road*.jpg          # VisDrone 公开样例（学术用途）
 │   ├── batch_manifest.json       # 三图批处理 manifest（逐图走廊/GSD）
 │   ├── sample_road_annotated.jpg # 单图演示输出
 │   ├── sample_road_report.json
-│   └── batch/                    # 批处理输出：items/ + CSV + JSON + HTML 看板
+│   ├── batch/                    # 轨道 A 批处理输出：items/ + CSV + JSON + HTML 看板
+│   └── insulator_batch/          # 轨道 B 批量演示：5 张 CPLID 验证图 + 看板
 ├── powerline_inspect/
 │   ├── rules.py                  # 走廊外部隐患确定性分级规则
 │   ├── inference.py              # 推理、标注与单图报告（支持复用模型）
-│   ├── batch.py                  # 批处理汇总、CSV 与 HTML 看板渲染
-│   └── insulator.py              # 绝缘子/缺陷报告规则
-├── tests/                        # 20 项单测（无需加载权重）
+│   ├── batch.py                  # 轨道 A 批处理汇总、CSV 与 HTML 看板渲染
+│   ├── insulator.py              # 绝缘子/缺陷报告规则
+│   └── insulator_batch.py        # 轨道 B 批处理汇总、CSV 与 HTML 看板渲染
+├── tests/                        # 24 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
     ├── cplid_metrics.json        # 轨道 B 原始评测指标（conf=0.25）
-    └── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
+    ├── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
+    └── cplid_val_batch.json      # 轨道 B 170 张验证集批量巡检核对
 ```
 
 ## 从 MVP 到真实电力巡检还差什么

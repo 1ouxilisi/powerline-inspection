@@ -71,6 +71,8 @@ def evaluate_defect_detections(
         "insulator_events": insulators,
         "summary": {
             "defect_count": len(defects),
+            "critical_count": sum(1 for e in defects if e["level"] == "critical"),
+            "warn_count": sum(1 for e in defects if e["level"] == "warn"),
             "insulator_count": len(insulators),
             "max_defect_confidence": defects[0]["confidence"] if defects else None,
             "max_level": max_level,

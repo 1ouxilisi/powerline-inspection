@@ -1,6 +1,6 @@
 # 轨道 B · CPLID 绝缘子 / 缺陷检测微调记录
 
-**状态：已在真实公开电力数据集上完成 YOLO11n 微调与评测**（2026-12-23，4 vCPU CPU，6 轮）
+**状态：已在真实公开电力数据集上完成 YOLO11n 微调、评测与批量巡检看板**（2026-12-23，4 vCPU CPU，6 轮）
 
 这条线与“走廊外部隐患代理”不同：这里直接检测电力设备本体类别 `insulator`（绝缘子串）与 `defect`（绝缘子缺陷候选），使用公开的 CPLID 数据，不再拿 VisDrone 交通类冒充电力缺陷。
 
@@ -102,9 +102,22 @@ python3 inspect_insulator.py \
   --out-dir <OUT_DIR> --imgsz 640 --conf 0.35
 ```
 
+### 批量巡检与看板
+
+`inspect_insulator_batch.py` 一次加载权重处理一个图像目录，输出逐图标注/JSON、`insulator_batch_summary.csv`、`insulator_batch_report.json` 和 `index.html` 看板；排序按最高等级 → 缺陷数 → 最高缺陷置信度。仓库中的 `demo/insulator_batch/` 是 5 张验证图的演示（3 张含缺陷均判 `critical`，2 张正常图无缺陷候选，5 张均检出绝缘子串）。
+
+```bash
+python3 inspect_insulator_batch.py \
+  --images-dir <IMAGE_DIR> \
+  --weights <CPLID_BEST_PT> \
+  --out-dir demo/insulator_batch --imgsz 640 --conf 0.35
+```
+
+在完整验证集 170 张上的批量核对（`docs/cplid_val_batch.json`）：170 张处理完成；48/50 张缺陷图被标记，120 张正常图 0 张被标记；共输出 49 个 defect 框（48 TP + 1 FP，`018.jpg` 真实 1 个缺陷框但模型给出 2 个候选框）。图像级结果与上方运行点扫描一致，说明批量入口没有改变单图判定口径。
+
 ## 6. 局限与下一步
 
 - 验证集只有 170 张（50 张缺陷图），且 CPLID 缺陷含合成样本；下一步应在自采/现场巡检图上做跨域验证与人工复核。
 - 6 轮 CPU 训练远未到收敛上限；GPU 上更充分训练 + 更高输入分辨率可作为消融。
 - 仍不是生产系统：缺杆塔/线路台账、缺陷类型细分（自爆、破损、闪络、异物）、时序去重与工单闭环。
-- 权重文件约 5.3 MB，不提交到 GitHub；按上面脚本可复现。数据集遵循 CPLID 原仓库的学术使用约定，本仓库不重分发 CPLID 图像。
+- 权重文件约 5.3 MB，不提交到 GitHub；按上面脚本可复现。完整 CPLID 数据集不重分发，仓库仅保留 5 张演示用标注图；数据集遵循 CPLID 原仓库的学术使用约定。

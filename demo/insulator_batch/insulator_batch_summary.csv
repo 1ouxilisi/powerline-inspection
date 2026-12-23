@@ -1,0 +1,6 @@
+﻿item_id,image,defect_count,critical,warn,insulator_count,max_level,max_defect_confidence,annotated_image,report_json
+123,123.jpg,1,1,0,1,critical,0.8798,items/123_annotated.jpg,items/123_report.json
+010,010.jpg,1,1,0,1,critical,0.8679,items/010_annotated.jpg,items/010_report.json
+000,000.jpg,1,1,0,1,critical,0.7264,items/000_annotated.jpg,items/000_report.json
+0071,0071.jpg,0,0,0,1,none,,items/0071_annotated.jpg,items/0071_report.json
+0094,0094.jpg,0,0,0,1,none,,items/0094_annotated.jpg,items/0094_report.json

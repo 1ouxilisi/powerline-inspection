@@ -1,0 +1,34 @@
+{
+  "name": "cplid_val_170",
+  "generated_at": "2026-12-23T12:54:55",
+  "model": "cplid_y11n_640_best.pt",
+  "operating_point": {
+    "imgsz": 640,
+    "conf": 0.35,
+    "critical_conf": 0.5
+  },
+  "totals": {
+    "images": 170,
+    "with_defect": 48,
+    "with_critical": 47,
+    "defects": 49,
+    "critical": 47,
+    "warn": 2,
+    "insulators": 288
+  },
+  "ground_truth_check": {
+    "defect_images": 50,
+    "detected_defect_images": 48,
+    "missed_defect_images": [
+      "036",
+      "055"
+    ],
+    "normal_images": 120,
+    "normal_images_flagged": 0,
+    "defect_boxes": 50,
+    "true_positive_defect_boxes": 48,
+    "false_positive_defect_boxes": 1,
+    "note": "图像 018 实际 1 个缺陷框，模型给出 2 个 defect 框，其中 1 个为额外框；全验证集合计 49 个 defect 框。"
+  },
+  "scope_note": "本批处理在 CPLID 公开数据集微调权重上运行；CPLID 缺陷图像包含合成/扩增样本，模型输出仅为缺陷候选，不能代表现场泛化精度，所有结果均需人工复核。"
+}
