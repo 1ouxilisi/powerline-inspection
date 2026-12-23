@@ -1,0 +1,29 @@
+{
+  "weights": "cplid_y11n_640.onnx",
+  "data": "data.yaml",
+  "imgsz": 640,
+  "eval_batch": 1,
+  "images": 170,
+  "instances": 319,
+  "overall": {
+    "map50": 0.9616,
+    "map50_95": 0.7061,
+    "precision": 0.9569,
+    "recall": 0.9564
+  },
+  "per_class": {
+    "insulator": {
+      "precision": 0.9138,
+      "recall": 0.9591,
+      "map50": 0.9441,
+      "map50_95": 0.7688
+    },
+    "defect": {
+      "precision": 1.0,
+      "recall": 0.9537,
+      "map50": 0.9791,
+      "map50_95": 0.6435
+    }
+  },
+  "compared_to_pytorch": "docs/cplid_metrics.json (mAP50 0.9610 / mAP50-95 0.7088)"
+}

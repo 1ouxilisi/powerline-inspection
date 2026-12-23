@@ -171,11 +171,24 @@ python3 inspect_insulator_batch.py \
 | 4 vCPU 主机（AMD EPYC 9Y24） | 4 | **59.53 ms** | 59.11 ms | 64.68 ms | 16.8 FPS |
 
 - 输入尺寸 640，warmup 5 次、计时 30 次，batch=1；ONNX Runtime 1.32.0，ONNX 10.13 MB。
-- 样例核对（6 张验证图）检测图级结果与 PyTorch 推理一致：`000/010/018/123` 各 1 个 defect 候选，`0071/0094` 无 defect 候选；静态 640×640 letterbox 与 PyTorch 默认矩形 letterbox 的置信度有小数级差异，评估指标仍以 `docs/cplid_metrics.json` 为准。
+- 样例核对（6 张验证图）检测图级结果与 PyTorch 推理一致：`000/010/018/123` 各 1 个 defect 候选，`0071/0094` 无 defect 候选；静态 640×640 letterbox 与 PyTorch 默认矩形 letterbox 的置信度有小数级差异。
+- **导出后精度核对**：`eval_cplid_onnx.py` 在同一 170 张验证集（319 个框）上用 Ultralytics val（batch=1，640 输入）评估 ONNX，结果写入 `docs/cplid_onnx_val.json`：
+
+| 指标 | PyTorch（`docs/cplid_metrics.json`） | ONNX（全验证集） |
+|---|---|---|
+| mAP@50（all） | 0.9610 | **0.9616** |
+| mAP@50-95（all） | 0.7088 | **0.7061** |
+| Precision（all） | 0.9597 | 0.9569 |
+| Recall（all） | 0.9477 | 0.9564 |
+| defect mAP@50 | 0.978 | **0.9791** |
+| defect mAP@50-95 | 0.6434 | **0.6435** |
+
+  导出前后指标基本一致，说明 ONNX 转换没有破坏模型能力；`docs/cplid_metrics.json` 仍是主评估口径，ONNX 数值仅用于验证导出一致性，不当作新提升。
 - **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入解码、存储、告警上报等端到端开销。
 
 ```bash
 python3 export_cplid_onnx.py --weights <CPLID_BEST_PT> --out <ONNX_OUT>
+python3 eval_cplid_onnx.py --onnx <ONNX_OUT> --data <DATA_YAML>
 python3 benchmark_cplid_onnx.py --onnx <ONNX_OUT> --images <VAL_IMAGES_DIR>
 ```
 
@@ -241,6 +254,7 @@ powerline-inspection/
 ├── inspect_sequence.py           # 轨道 A：多帧时序聚合（IoU/中心距关联）
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
 ├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
+├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
 ├── benchmark_cplid_onnx.py       # 轨道 B：ONNX 主机 CPU 延迟基准
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
@@ -272,6 +286,7 @@ powerline-inspection/
     ├── cplid_metrics.json        # 轨道 B 原始评测指标（conf=0.25）
     ├── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
     ├── cplid_val_batch.json      # 轨道 B 170 张验证集批量巡检核对
+    ├── cplid_onnx_val.json       # 轨道 B ONNX 全验证集精度核对
     ├── cplid_onnx_bench.json     # 轨道 B ONNX 主机 CPU 延迟基准
     ├── cplid_onnx_export.json    # 轨道 B ONNX 导出元信息
     ├── one-pager-zh.html         # 一页纸简介源文件

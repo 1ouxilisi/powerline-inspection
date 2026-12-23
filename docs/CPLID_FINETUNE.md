@@ -102,6 +102,8 @@ python3 inspect_insulator.py \
   --out-dir <OUT_DIR> --imgsz 640 --conf 0.35
 ```
 
+ONNX 路径复核：`python3 eval_cplid_onnx.py --onnx <ONNX> --data <DATA_YAML>`；主机 CPU 延迟基准见 `python3 benchmark_cplid_onnx.py --onnx <ONNX> --images <VAL_DIR>`。
+
 ### 批量巡检与看板
 
 `inspect_insulator_batch.py` 一次加载权重处理一个图像目录，输出逐图标注/JSON、`insulator_batch_summary.csv`、`insulator_batch_report.json` 和 `index.html` 看板；排序按最高等级 → 缺陷数 → 最高缺陷置信度。仓库中的 `demo/insulator_batch/` 是 5 张验证图的演示（3 张含缺陷均判 `critical`，2 张正常图无缺陷候选，5 张均检出绝缘子串）。
@@ -124,7 +126,18 @@ python3 inspect_insulator_batch.py \
 | 1 | 80.75 ms | 80.80 ms | 82.53 ms | 12.4 FPS |
 | 4 | **59.53 ms** | 59.11 ms | 64.68 ms | 16.8 FPS |
 
-6 张验证图（`000/010/018/0071/0094/123`）的图级核对与 PyTorch 一致：`000/010/018/123` 各 1 个 defect 候选，`0071/0094` 无 defect。静态 640×640 letterbox 与 PyTorch 默认矩形 letterbox 存在小数级置信度差异，正式指标仍以 `docs/cplid_metrics.json` 为准。
+6 张验证图（`000/010/018/0071/0094/123`）的图级核对与 PyTorch 一致：`000/010/018/123` 各 1 个 defect 候选，`0071/0094` 无 defect。静态 640×640 letterbox 与 PyTorch 默认矩形 letterbox 存在小数级置信度差异。
+
+**导出后精度核对**：`eval_cplid_onnx.py` 用 Ultralytics val（batch=1，640 输入）在同一 170 张验证集 / 319 个框上评估 ONNX（`docs/cplid_onnx_val.json`）：
+
+| 指标 | PyTorch（`cplid_metrics.json`） | ONNX（全验证集） |
+|---|---|---|
+| mAP@50（all） | 0.9610 | **0.9616** |
+| mAP@50-95（all） | 0.7088 | **0.7061** |
+| Precision / Recall（all） | 0.9597 / 0.9477 | 0.9569 / 0.9564 |
+| defect mAP@50 / mAP@50-95 | 0.978 / 0.6434 | **0.9791 / 0.6435** |
+
+结论：导出前后指标基本一致，ONNX 转换未破坏模型能力；正式指标仍以 `docs/cplid_metrics.json` 为准，ONNX 数字只用于验证导出一致性，不当作新提升。
 
 **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入图像解码、存储和告警上报；不能对外称“边缘端 60 ms 已部署”。
 

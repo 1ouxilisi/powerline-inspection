@@ -72,6 +72,10 @@ def main() -> None:
     assert bench["input"] == "1x3x640x640"
     assert bench["benchmark"]["threads_4"]["mean_ms"] > 0
     assert bench["benchmark"]["threads_1"]["mean_ms"] > 0
+    onnx_val = load("docs/cplid_onnx_val.json")
+    assert onnx_val["images"] == 170 and onnx_val["instances"] == 319
+    assert onnx_val["overall"]["map50"] == 0.9616
+    assert onnx_val["per_class"]["defect"]["map50"] == 0.9791
 
     pdf = (ROOT / "docs/powerline-inspection-one-pager.pdf").read_bytes()
     assert pdf.startswith(b"%PDF"), "one-pager is not a PDF"
