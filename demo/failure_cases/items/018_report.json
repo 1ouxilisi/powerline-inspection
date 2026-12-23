@@ -1,0 +1,76 @@
+{
+  "project": "powerline-uav-inspection",
+  "task": "绝缘子缺陷检测（CPLID 公开数据集微调 YOLO11n）",
+  "generated_at": "2026-12-23T13:57:32",
+  "image": "018.jpg",
+  "image_size": [
+    1152,
+    864
+  ],
+  "model": {
+    "weights": "cplid_y11n_640.onnx",
+    "imgsz": 640,
+    "conf": 0.35,
+    "iou": 0.7,
+    "max_det": 300,
+    "names": {
+      "0": "insulator",
+      "1": "defect"
+    }
+  },
+  "summary": {
+    "defect_count": 2,
+    "critical_count": 1,
+    "warn_count": 1,
+    "insulator_count": 1,
+    "max_defect_confidence": 0.8596,
+    "max_level": "critical",
+    "min_conf": 0.35,
+    "critical_conf": 0.5
+  },
+  "defect_events": [
+    {
+      "class_name": "defect",
+      "confidence": 0.8596,
+      "bbox_px": [
+        253.5,
+        640.6,
+        317.6,
+        682.4
+      ],
+      "risk_score": 86.0,
+      "level": "critical",
+      "reason": "模型预测为绝缘子缺陷候选，需人工复核"
+    },
+    {
+      "class_name": "defect",
+      "confidence": 0.3946,
+      "bbox_px": [
+        248.2,
+        640.3,
+        329.3,
+        693.6
+      ],
+      "risk_score": 39.5,
+      "level": "warn",
+      "reason": "模型预测为绝缘子缺陷候选，需人工复核"
+    }
+  ],
+  "insulator_events": [
+    {
+      "class_name": "insulator",
+      "confidence": 0.8928,
+      "bbox_px": [
+        171.6,
+        456.6,
+        824.0,
+        704.6
+      ],
+      "risk_score": null,
+      "level": "info",
+      "reason": "检测到绝缘子串（正常候选，未判缺陷）"
+    }
+  ],
+  "human_review_required": true,
+  "scope_note": "模型在 CPLID 公开数据集（600 正常 + 248 含合成/真实缺陷图像）上微调，仅用于绝缘子串与缺陷候选检测演示；CPLID 缺陷部分包含合成图像，不能代表现场泛化精度，必须人工复核。"
+}

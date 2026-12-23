@@ -143,10 +143,21 @@ python3 inspect_insulator_batch.py \
 
 **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入图像解码、存储和告警上报；不能对外称“边缘端 60 ms 已部署”。
 
+### 已知失败样例页
+
+`build_failure_gallery.py` 从完整验证集 ONNX 批量输出中抽取 3 个已知问题生成可复核页面（`demo/failure_cases/`）：`036`、`055` 漏检（真值 1 个 defect 框、模型 0 个），`018` 多框（真值 1 个、模型 2 个：0.86 critical + 0.39 warn）；在模型标注图上叠加青色 GT defect 框。说明小目标缺陷在 640 分辨率下仍会漏检，同一缺陷附近也可能重复出框；下一步可评估更高分辨率切片或难例重采样，但当前不为了 2 张图调参掩盖问题。
+
+```bash
+python3 build_failure_gallery.py \
+  --annotated-dir /tmp/cplid_onnx_batch/items \
+  --labels-dir /path/to/cplid_yolo/labels/val \
+  --out-dir demo/failure_cases
+```
+
 ## 6. 局限与下一步
 
 - 验证集只有 170 张（50 张缺陷图），且 CPLID 缺陷含合成样本；下一步应在自采/现场巡检图上做跨域验证与人工复核。
 - 6 轮 CPU 训练远未到收敛上限；GPU 上更充分训练 + 更高输入分辨率可作为消融。
 - 仍不是生产系统：缺杆塔/线路台账、缺陷类型细分（自爆、破损、闪络、异物）、时序去重与工单闭环。
 - ONNX 模型 10.13 MB 也不入库；当前只在主机 CPU 测过延迟，下一步才是真实边缘设备（Jetson/瑞芯微等）的延迟、内存与功耗实测。
-- 权重文件约 5.3 MB，不提交到 GitHub；按上面脚本可复现。完整 CPLID 数据集不重分发，仓库仅保留 5 张演示用标注图；数据集遵循 CPLID 原仓库的学术使用约定。
+- 权重文件约 5.3 MB，不提交到 GitHub；按上面脚本可复现。完整 CPLID 数据集不重分发，仓库仅保留 5 张批量演示标注图与 3 张失败样例标注图；数据集遵循 CPLID 原仓库的学术使用约定。

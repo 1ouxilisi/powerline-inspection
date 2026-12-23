@@ -58,13 +58,15 @@ def main() -> None:
 
     links = 0
     for page in ["demo/batch/index.html", "demo/insulator_batch/index.html",
-                 "demo/sequence/index.html", "demo/sortie_report/index.html"]:
+                 "demo/sequence/index.html", "demo/sortie_report/index.html",
+                 "demo/failure_cases/index.html"]:
         p = ROOT / page
         assert p.is_file(), f"missing {page}"
         links += check_html_links(p)
     sortie_html = (ROOT / "demo/sortie_report/index.html").read_text(encoding="utf-8")
     for needle in ['data-track-filter="corridor"', 'data-track-filter="insulator"',
-                   'id="export-review"', "</script>", "多帧时序：3 帧 / 145 事件"]:
+                   'id="export-review"', "</script>", "多帧时序：3 帧 / 145 事件",
+                   'href="../failure_cases/index.html"']:
         assert needle in sortie_html, f"sortie html missing {needle!r}"
     assert not re.search(r'src="(?:https?:)?//', sortie_html), "sortie page should not hotlink images"
 
@@ -86,7 +88,11 @@ def main() -> None:
     pages = len(re.findall(rb"/Type\s*/Page[^s]", pdf))
     assert pages == 1, f"one-pager should be 1 page, got {pages}"
 
-    print(f"demo artifacts OK: 4 dashboards, {links} local links, totals match, one-pager 1 page")
+    fail = load("demo/failure_cases/failure_cases.json")
+    assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
+    assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]
+    assert [x["gt_defect_boxes"] for x in fail["items"]] == [1, 1, 1]
+    print(f"demo artifacts OK: 5 dashboards, {links} local links, totals match, one-pager 1 page")
 
 
 if __name__ == "__main__":

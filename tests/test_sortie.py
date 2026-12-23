@@ -120,6 +120,11 @@ class TestSortie(unittest.TestCase):
         self.assertIn("多帧时序：3 帧 / 10 事件 → 4 条 track", html_seq)
         self.assertIn('href="../sequence/index.html"', html_seq)
         self.assertEqual(report_seq["totals"]["sequence_frames"], 3)
+        report_fail = build_sortie_report(corridor, insulator, name="s",
+                                          failure_gallery_rel="../failure_cases/index.html")
+        html_fail = render_sortie_html(report_fail)
+        self.assertIn('href="../failure_cases/index.html"', html_fail)
+        self.assertIn("已知失败样例", html_fail)
 
     def test_write_outputs_and_empty_queue(self):
         corridor, insulator = self.make_reports()

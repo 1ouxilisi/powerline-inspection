@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单；32 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；32 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -41,11 +41,11 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 32 项单测，并运行 `scripts/check_demo_artifacts.py` 校验四个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 32 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
-`scripts/rebuild_demos.sh` 按顺序重建四个演示目录（走廊批处理 → 绝缘子批处理 → 多帧时序 → 统一复核单），需要两个本地权重（不入库），路径可用环境变量覆盖：
+`scripts/rebuild_demos.sh` 按顺序重建四个演示目录（走廊批处理 → 绝缘子批处理 → 多帧时序 → 统一复核单）；失败样例图库由 `build_failure_gallery.py` 从完整验证集批量输出单独生成，需要两个本地权重（不入库），路径可用环境变量覆盖：
 
 ```bash
 UAV_WEIGHTS=/path/to/uav_y11n_960_v31_best.pt \
@@ -63,7 +63,7 @@ bash scripts/rebuild_demos.sh
 python3 scripts/check_demo_artifacts.py
 ```
 
-该脚本校验四个演示 JSON 的关键汇总、4 个看板的 40 处本地链接、复核单轨道筛选/多帧入口与一页纸 PDF 是否仍为 1 页；CI 也会执行它。
+该脚本校验五个演示 JSON 的关键汇总、5 个看板的 52 处本地链接、复核单轨道筛选/多帧/失败样例入口与一页纸 PDF 是否仍为 1 页；CI 也会执行它。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -111,7 +111,7 @@ python3 inspect_insulator_batch.py \
   --out-dir demo/insulator_batch --imgsz 640 --conf 0.35
 ```
 
-轨道 B 的完整数据切分、指标、限制与样例结果见 [`docs/CPLID_FINETUNE.md`](docs/CPLID_FINETUNE.md)。权重与完整 CPLID 数据集不入库，仓库仅保留 5 张演示用标注图；按脚本复现。
+轨道 B 的完整数据切分、指标、限制与样例结果见 [`docs/CPLID_FINETUNE.md`](docs/CPLID_FINETUNE.md)。权重与完整 CPLID 数据集不入库，仓库仅保留 5 张绝缘子批量演示标注图与 3 张失败样例标注图；按脚本复现。
 
 ## 演示结果（真实运行，非手写）
 
@@ -203,6 +203,7 @@ python3 build_sortie_report.py \
   --corridor-report demo/batch/batch_report.json \
   --insulator-report demo/insulator_batch/insulator_batch_report.json \
   --sequence-report demo/sequence/sequence_report.json \
+  --failure-gallery demo/failure_cases/index.html \
   --out-dir demo/sortie_report --name demo_sortie
 ```
 
@@ -211,6 +212,19 @@ python3 build_sortie_report.py \
 **注意**：两个演示批次来自不同公开数据集、不是同一次真实巡检；队列只是按两轨各自 0–100 输出做展示排序，不代表跨轨可比的现场风险，所有条目仍需人工复核。产物见 `demo/sortie_report/`。
 
 ![统一复核单](demo/sortie_report/dashboard_screenshot.png)
+
+### 已知失败样例（CPLID 验证集）
+
+不摆拍成功案例。`demo/failure_cases/` 把完整 170 张验证集批量核对里剩下的 3 个已知问题单独做成可点开页面：`036`、`055` 各 1 个 GT defect 框被漏检（模型 0 个 defect），`018` 真值 1 个框但模型输出 2 个（0.86 critical + 0.39 warn，统计为 1 个 FP）。图片在模型输出标注图上叠加青色 GT defect 框，便于直接看清错误位置；模型为 ONNX 权重（640、conf=0.35），缺陷运行点与 PyTorch 一致。复核单右上角与站点在线复核页均可进入该页。
+
+```bash
+python3 build_failure_gallery.py \
+  --annotated-dir /tmp/cplid_onnx_batch/items \
+  --labels-dir /path/to/cplid_yolo/labels/val \
+  --out-dir demo/failure_cases
+```
+
+![已知失败样例](demo/failure_cases/dashboard_screenshot.png)
 
 ## 风险规则（v0.1，确定性）
 
@@ -255,6 +269,7 @@ powerline-inspection/
 ├── inspect_insulator_batch.py    # 轨道 B：绝缘子缺陷批量巡检与看板
 ├── inspect_sequence.py           # 轨道 A：多帧时序聚合（IoU/中心距关联）
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
+├── build_failure_gallery.py      # CPLID 已知失败样例页（叠加 GT 框）
 ├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
 ├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
 ├── verify_onnx_batch.py          # 轨道 B：ONNX 完整验证集批量运行点核对
@@ -270,6 +285,7 @@ powerline-inspection/
 │   ├── sequence_frames/          # 单图平移裁剪的 3 帧演示序列
 │   ├── sequence_manifest.json    # 多帧用例（含逐帧走廊/时间戳）
 │   ├── sequence/                 # 多帧时序聚合输出 + 时间线看板
+│   ├── failure_cases/            # 036/055 漏检、018 多框的 GT 叠加图与页面
 │   └── sortie_report/            # 两轨汇总的统一复核单（HTML + JSON + 截图）
 ├── powerline_inspect/
 │   ├── rules.py                  # 走廊外部隐患确定性分级规则

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电力巡检 · 已知失败样例</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--line:#2a3340;--text:#e6edf3;--muted:#8b949e;
+    --crit:#ff6b6b;--warn:#ffa13d;--info:#33e1ff;--ok:#30d18b;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1180px;margin:0 auto;padding:30px 22px 54px}
+  .kicker{color:var(--info);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+  h1{margin:8px 0 6px;font-size:27px}
+  .sub{color:var(--muted);font-size:13px;line-height:1.65;margin:0}
+  .top-links{margin:14px 0 0;display:flex;gap:14px;flex-wrap:wrap;font-size:12px}
+  a{color:var(--info);text-decoration:none}
+  .summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 14px}
+  .card{background:linear-gradient(160deg,var(--panel),#10151c);border:1px solid var(--line);
+    border-radius:12px;padding:13px 16px}
+  .card b{display:block;font-size:24px;margin-bottom:2px}
+  .card span{color:var(--muted);font-size:12px}
+  .warnbox{border:1px solid #5a4520;background:#201a0e;color:#f3d9ad;border-radius:10px;
+    padding:11px 14px;font-size:12px;line-height:1.65;margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+  .case{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .case-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .case-id{font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:16px}
+  .badge{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px}
+  .badge.miss{color:#9adfff;background:rgba(88,196,255,.12);border:1px solid rgba(88,196,255,.4)}
+  .badge.extra{color:#ffb1b1;background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.45)}
+  .muted{color:var(--muted);font-size:11px}
+  .img-wrap{display:block;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#080c11}
+  .img-wrap img{display:block;width:100%;height:auto}
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:11px 0 9px}
+  .metrics div{background:#10151c;border:1px solid #1f2833;border-radius:8px;padding:8px 10px}
+  .metrics b{display:block;font-size:17px;color:var(--warn)}
+  .metrics span{color:var(--muted);font-size:10px}
+  .case p{font-size:12px;line-height:1.65;color:#c9d4e0;margin:0 0 8px}
+  .links{font-size:12px}
+  footer{color:var(--muted);font-size:11px;line-height:1.7;margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+  @media (max-width:760px){.summary{grid-template-columns:1fr}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Powerline Inspection · Known Failure Cases</div>
+  <h1>已知失败样例 · CPLID 验证集</h1>
+  <p class="sub">不是只挑成功案例。这里直接展示完整 170 张验证集批量核对里剩下的 3 个已知问题：2 张漏检 + 1 张多框。模型为 ONNX 权重（640 输入、conf=0.35），结果与 PyTorch 缺陷运行点一致。</p>
+  <div class="top-links">
+    <a href="../sortie_report/index.html">← 返回统一复核单</a>
+    <a href="failure_cases.json">failure_cases.json ↗</a>
+    <a href="https://github.com/1ouxilisi/powerline-inspection">GitHub 仓库 ↗</a>
+  </div>
+
+  <div class="summary">
+    <div class="card"><b>48 / 50</b><span>缺陷图检出（漏检 036、055）</span></div>
+    <div class="card"><b>0 / 120</b><span>正常图被误标</span></div>
+    <div class="card"><b>49 = 48 TP + 1 FP</b><span>defect 框（018 多 1 个框）</span></div>
+  </div>
+
+  <div class="warnbox"><b>如何看图：</b>青色框是 CPLID 真值 defect 框（GT），为说明失败原因叠加在模型输出标注图上；红色是模型输出的 defect 候选，绿色是 insulator 串。公开 CPLID 验证集只有 170 张且缺陷部分含合成/扩增图像，这 3 个样例只说明当前模型在这批数据上的错误模式，不代表现场泛化，也不构成生产验收结论。</div>
+
+  <div class="grid">
+
+    <article class="case">
+      <div class="case-head">
+        <span class="case-id">#036</span>
+        <span class="badge miss">漏检</span>
+        <span class="muted">036.jpg · 1152×864</span>
+      </div>
+      <a class="img-wrap" href="items/036_annotated_gt.jpg" target="_blank" rel="noopener">
+        <img src="items/036_annotated_gt.jpg" alt="036 失败样例：漏检" loading="lazy">
+      </a>
+      <div class="metrics">
+        <div><b>1</b><span>GT defect 框</span></div>
+        <div><b>0</b><span>模型 defect 框</span></div>
+        <div><b>—</b><span>最高 defect 置信度</span></div>
+      </div>
+      <p>真值有 1 个 defect 框，模型输出 0 个 defect（仅检出 1 条 insulator 串，置信度 0.87）。</p>
+      <div class="links"><a href="items/036_report.json">单图 JSON ↗</a></div>
+    </article>
+
+    <article class="case">
+      <div class="case-head">
+        <span class="case-id">#055</span>
+        <span class="badge miss">漏检</span>
+        <span class="muted">055.jpg · 1152×864</span>
+      </div>
+      <a class="img-wrap" href="items/055_annotated_gt.jpg" target="_blank" rel="noopener">
+        <img src="items/055_annotated_gt.jpg" alt="055 失败样例：漏检" loading="lazy">
+      </a>
+      <div class="metrics">
+        <div><b>1</b><span>GT defect 框</span></div>
+        <div><b>0</b><span>模型 defect 框</span></div>
+        <div><b>—</b><span>最高 defect 置信度</span></div>
+      </div>
+      <p>真值有 1 个 defect 框，模型输出 0 个 defect（仅检出 1 条 insulator 串，置信度 0.88）。</p>
+      <div class="links"><a href="items/055_report.json">单图 JSON ↗</a></div>
+    </article>
+
+    <article class="case">
+      <div class="case-head">
+        <span class="case-id">#018</span>
+        <span class="badge extra">多框</span>
+        <span class="muted">018.jpg · 1152×864</span>
+      </div>
+      <a class="img-wrap" href="items/018_annotated_gt.jpg" target="_blank" rel="noopener">
+        <img src="items/018_annotated_gt.jpg" alt="018 失败样例：多框" loading="lazy">
+      </a>
+      <div class="metrics">
+        <div><b>1</b><span>GT defect 框</span></div>
+        <div><b>2</b><span>模型 defect 框</span></div>
+        <div><b>0.8596</b><span>最高 defect 置信度</span></div>
+      </div>
+      <p>真值只有 1 个 defect 框，模型在同一位置附近输出 2 个候选框（0.86 critical / 0.39 warn）；其中一个是高置信重复框，在全验证集统计里记为 1 个 FP。</p>
+      <div class="links"><a href="items/018_report.json">单图 JSON ↗</a></div>
+    </article>
+  </div>
+
+  <footer>失败模式：小目标缺陷在 640 分辨率下漏检（036、055）；同一缺陷附近产生 2 个候选框（018：0.86 critical + 0.39 warn）。可能的下一步是用更高分辨率切片、难例重采样或按杆塔/相机做跨域复核，但在拿到现场数据前不先堆模型。所有条目均需人工复核。</footer>
+</div>
+</body>
+</html>

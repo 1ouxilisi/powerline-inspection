@@ -80,6 +80,7 @@ def build_sortie_report(
     insulator: dict[str, Any],
     *,
     sequence: dict[str, Any] | None = None,
+    failure_gallery_rel: str | None = None,
     name: str = "demo_sortie",
     generated_at: str = "",
     corridor_root: str = "../batch",
@@ -147,6 +148,8 @@ def build_sortie_report(
             " 多帧时序串联仅用于验证跨帧关联与去重逻辑，不是真实飞行视频，"
             "也不代表多目标跟踪精度。"
         )
+    if failure_gallery_rel:
+        report["failure_gallery"] = {"index_rel": failure_gallery_rel}
     return report
 
 
@@ -263,6 +266,13 @@ def render_sortie_html(report: dict[str, Any]) -> str:
             f'<a href="{html.escape(seq.get("dashboard_rel", ""))}">多帧时序看板 ↗</a>'
             f'<a href="{html.escape(seq.get("report_rel", ""))}">时序 JSON ↗</a>'
         )
+    failure = report.get("failure_gallery")
+    failure_link = ""
+    if failure and failure.get("index_rel"):
+        failure_link = (
+            f'<a class="failure-link" href="{html.escape(failure["index_rel"])}">'
+            '已知失败样例（2 漏检 + 1 多框）↗</a>'
+        )
     rows: list[str] = []
     for idx, item in enumerate(report["review_queue"], start=1):
         item_id = html.escape(str(item["id"]), quote=True)
@@ -321,6 +331,9 @@ def render_sortie_html(report: dict[str, Any]) -> str:
   .track p.seq-line {{ color:#b7c7dc; margin-top:-2px; }}
   .track .links a {{ color:var(--info); font-size:12px; text-decoration:none; margin-right:12px; }}
   .section-title {{ font-size:15px; margin:0 0 8px; }}
+  .queue-head {{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }}
+  .failure-link {{ color:var(--info); font-size:12px; text-decoration:none; }}
+  .failure-link:hover {{ text-decoration:underline; }}
   .table-wrap {{ background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }}
   table {{ width:100%; border-collapse:collapse; min-width:980px; }}
   th {{ text-align:left; font-size:11px; letter-spacing:.06em; color:var(--muted);
@@ -393,7 +406,10 @@ def render_sortie_html(report: dict[str, Any]) -> str:
     </div>
   </div>
 
-  <h2 class="section-title">统一复核队列（按分数 / 置信度排序）</h2>
+  <div class="queue-head">
+    <h2 class="section-title">统一复核队列（按分数 / 置信度排序）</h2>
+    {failure_link}
+  </div>
   <div class="review-toolbar">
     <div class="filters">
       <button type="button" class="filter-btn active" data-filter="all">全部</button>

@@ -1,0 +1,129 @@
+{
+  "project": "powerline-uav-inspection",
+  "report_type": "failure_gallery",
+  "generated_at": "2026-12-23T14:03:03",
+  "model": {
+    "weights": "cplid_y11n_640.onnx",
+    "imgsz": 640,
+    "conf": 0.35
+  },
+  "dataset": "CPLID validation split (170 images: 50 defect + 120 normal)",
+  "summary": {
+    "cases": 3,
+    "missed_defect_images": [
+      "036",
+      "055"
+    ],
+    "extra_box_images": [
+      "018"
+    ],
+    "detected_defect_images": 48,
+    "defect_images": 50,
+    "normal_images_flagged": 0,
+    "normal_images": 120,
+    "defect_boxes": "49 = 48 TP + 1 FP"
+  },
+  "scope_note": "CPLID 公开验证集中的已知失败样例，仅用于说明错误模式；缺陷数据含合成/扩增图像，不代表现场泛化，需人工复核。",
+  "human_review_required": true,
+  "items": [
+    {
+      "id": "036",
+      "image": "036.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "kind": "missed_defect",
+      "title": "漏检",
+      "gt_defect_boxes": 1,
+      "predicted_defect_boxes": 0,
+      "max_defect_confidence": null,
+      "insulator_count": 1,
+      "gt_boxes": [
+        {
+          "class_id": 1,
+          "class_name": "defect",
+          "cx": 0.444,
+          "cy": 0.4971,
+          "w": 0.0582,
+          "h": 0.0544,
+          "bbox_px": [
+            478.0,
+            406.0,
+            545.0,
+            453.0
+          ]
+        }
+      ],
+      "image_rel": "items/036_annotated_gt.jpg",
+      "report_rel": "items/036_report.json",
+      "note": "真值有 1 个 defect 框，模型输出 0 个 defect（仅检出 1 条 insulator 串，置信度 0.87）。"
+    },
+    {
+      "id": "055",
+      "image": "055.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "kind": "missed_defect",
+      "title": "漏检",
+      "gt_defect_boxes": 1,
+      "predicted_defect_boxes": 0,
+      "max_defect_confidence": null,
+      "insulator_count": 1,
+      "gt_boxes": [
+        {
+          "class_id": 1,
+          "class_name": "defect",
+          "cx": 0.4887,
+          "cy": 0.423,
+          "w": 0.0625,
+          "h": 0.0475,
+          "bbox_px": [
+            527.0,
+            345.0,
+            599.0,
+            386.0
+          ]
+        }
+      ],
+      "image_rel": "items/055_annotated_gt.jpg",
+      "report_rel": "items/055_report.json",
+      "note": "真值有 1 个 defect 框，模型输出 0 个 defect（仅检出 1 条 insulator 串，置信度 0.88）。"
+    },
+    {
+      "id": "018",
+      "image": "018.jpg",
+      "image_size": [
+        1152,
+        864
+      ],
+      "kind": "extra_defect_box",
+      "title": "多框",
+      "gt_defect_boxes": 1,
+      "predicted_defect_boxes": 2,
+      "max_defect_confidence": 0.8596,
+      "insulator_count": 1,
+      "gt_boxes": [
+        {
+          "class_id": 1,
+          "class_name": "defect",
+          "cx": 0.2444,
+          "cy": 0.7639,
+          "w": 0.0564,
+          "h": 0.0556,
+          "bbox_px": [
+            249.0,
+            636.0,
+            314.0,
+            684.0
+          ]
+        }
+      ],
+      "image_rel": "items/018_annotated_gt.jpg",
+      "report_rel": "items/018_report.json",
+      "note": "真值只有 1 个 defect 框，模型在同一位置附近输出 2 个候选框（0.86 critical / 0.39 warn）；其中一个是高置信重复框，在全验证集统计里记为 1 个 FP。"
+    }
+  ]
+}

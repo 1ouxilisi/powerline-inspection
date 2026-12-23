@@ -18,6 +18,8 @@ def main() -> int:
     ap.add_argument("--insulator-report", default="demo/insulator_batch/insulator_batch_report.json")
     ap.add_argument("--sequence-report", default=None,
                     help="可选：多帧时序 sequence_report.json；传入后复核单会链接时序看板")
+    ap.add_argument("--failure-gallery", default=None,
+                    help="可选：失败样例页 index.html；传入后复核单会链接已知失败样例")
     ap.add_argument("--out-dir", default="demo/sortie_report")
     ap.add_argument("--name", default="demo_sortie")
     ap.add_argument("--max-each", type=int, default=4)
@@ -38,8 +40,12 @@ def main() -> int:
     if sequence is not None:
         seq_dir = Path(args.sequence_report).resolve().parent
         sequence_root = Path(os.path.relpath(seq_dir, out_abs)).as_posix()
+    failure_rel = None
+    if args.failure_gallery:
+        failure_rel = Path(os.path.relpath(Path(args.failure_gallery).resolve(), out_abs)).as_posix()
     report = build_sortie_report(
-        corridor, insulator, sequence=sequence, name=args.name,
+        corridor, insulator, sequence=sequence,
+        failure_gallery_rel=failure_rel, name=args.name,
         generated_at=datetime.now().isoformat(timespec="seconds"),
         corridor_root=corridor_root,
         insulator_root=insulator_root,
