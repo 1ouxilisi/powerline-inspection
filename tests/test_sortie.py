@@ -110,6 +110,9 @@ class TestSortie(unittest.TestCase):
         self.assertIn('class="review-status status-pending"', html)
         self.assertIn("localStorage", html)
         self.assertIn("导出复核 JSON", html)
+        self.assertIn('data-track-filter="corridor"', html)
+        self.assertIn('data-track-filter="insulator"', html)
+        self.assertIn("trackFilter", html)
         seq = {"name": "seq", "totals": {"frames": 3, "events": 10, "tracks": 4,
                                          "persistent_tracks": 2, "merged_events": 6}}
         report_seq = build_sortie_report(corridor, insulator, sequence=seq, name="s")

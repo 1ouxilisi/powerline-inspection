@@ -165,17 +165,19 @@ def render_review_script(report: dict[str, Any]) -> str:
   const STORAGE_KEY = "powerline-review:" + reportName;
   const rows = Array.from(document.querySelectorAll("#review-tbody tr[data-track]"));
   const filterBtns = Array.from(document.querySelectorAll(".filter-btn[data-filter]"));
+  const trackBtns = Array.from(document.querySelectorAll(".track-btn[data-track-filter]"));
   const progressEl = document.getElementById("review-progress");
   const exportBtn = document.getElementById("export-review");
   const resetBtn = document.getElementById("reset-review");
   let state = {};
   try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (e) { state = {}; }
   let filter = "all";
+  let trackFilter = "all";
   const keyOf = row => row.dataset.track + ":" + row.dataset.id;
   function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
   function rowStatus(row) { return row.dataset.status || "pending"; }
   function update() {
-    let verified = 0, flagged = 0;
+    let verified = 0, flagged = 0, shown = 0;
     rows.forEach(row => {
       const st = rowStatus(row);
       if (st === "verified") verified += 1;
@@ -184,11 +186,17 @@ def render_review_script(report: dict[str, Any]) -> str:
       if (sel) { sel.value = st; sel.className = "review-status status-" + st; }
       row.classList.toggle("is-verified", st === "verified");
       row.classList.toggle("is-flagged", st === "flagged");
-      const show = filter === "all" || (filter === "pending" ? st === "pending" : st === filter);
+      const statusOk = filter === "all" || (filter === "pending" ? st === "pending" : st === filter);
+      const trackOk = trackFilter === "all" || row.dataset.track === trackFilter;
+      const show = statusOk && trackOk;
+      if (show) shown += 1;
       row.style.display = show ? "" : "none";
     });
-    if (progressEl) progressEl.textContent = "已复核 " + verified + " / " + rows.length + (flagged ? " · 存疑 " + flagged : "");
+    if (progressEl) progressEl.textContent = "已复核 " + verified + " / " + rows.length +
+      (flagged ? " · 存疑 " + flagged : "") +
+      (shown < rows.length ? " · 显示 " + shown + " / " + rows.length : "");
     filterBtns.forEach(btn => btn.classList.toggle("active", btn.dataset.filter === filter));
+    trackBtns.forEach(btn => btn.classList.toggle("active", btn.dataset.trackFilter === trackFilter));
   }
   rows.forEach(row => {
     const key = keyOf(row);
@@ -205,6 +213,7 @@ def render_review_script(report: dict[str, Any]) -> str:
     }
   });
   filterBtns.forEach(btn => btn.addEventListener("click", () => { filter = btn.dataset.filter; update(); }));
+  trackBtns.forEach(btn => btn.addEventListener("click", () => { trackFilter = btn.dataset.trackFilter; update(); }));
   if (exportBtn) exportBtn.addEventListener("click", () => {
     const payload = {
       report: reportName,
@@ -332,11 +341,13 @@ def render_sortie_html(report: dict[str, Any]) -> str:
   .review-toolbar {{ display:flex; flex-wrap:wrap; gap:10px; align-items:center;
     justify-content:space-between; margin:0 0 10px; }}
   .filters, .review-actions {{ display:flex; gap:7px; align-items:center; flex-wrap:wrap; }}
-  .filter-btn, .action-btn {{ appearance:none; background:var(--panel); color:var(--text);
+  .filter-btn, .track-btn, .action-btn {{ appearance:none; background:var(--panel); color:var(--text);
     border:1px solid var(--line); border-radius:8px; padding:7px 11px; font-size:12px; cursor:pointer; }}
-  .filter-btn:hover, .action-btn:hover {{ border-color:#4b5a6b; }}
+  .filter-btn:hover, .track-btn:hover, .action-btn:hover {{ border-color:#4b5a6b; }}
   .filter-btn.active {{ border-color:var(--warn); color:var(--warn); background:rgba(255,161,61,.10); }}
+  .track-btn.active {{ border-color:var(--info); color:var(--info); background:rgba(88,196,255,.10); }}
   .action-btn.ghost {{ color:var(--muted); }}
+  .filter-sep {{ color:#4b5a6b; padding:0 1px; }}
   .progress {{ color:var(--muted); font-size:12px; margin-right:3px; }}
   .review-status {{ appearance:none; background:#10151c; color:var(--warn);
     border:1px solid rgba(255,161,61,.4); border-radius:999px; padding:5px 10px;
@@ -389,6 +400,10 @@ def render_sortie_html(report: dict[str, Any]) -> str:
       <button type="button" class="filter-btn" data-filter="pending">待复核</button>
       <button type="button" class="filter-btn" data-filter="verified">已复核</button>
       <button type="button" class="filter-btn" data-filter="flagged">存疑</button>
+      <span class="filter-sep" aria-hidden="true">·</span>
+      <button type="button" class="track-btn active" data-track-filter="all">全部轨道</button>
+      <button type="button" class="track-btn" data-track-filter="corridor">轨道 A</button>
+      <button type="button" class="track-btn" data-track-filter="insulator">轨道 B</button>
     </div>
     <div class="review-actions">
       <span id="review-progress" class="progress">已复核 0 / {len(report["review_queue"])}</span>
