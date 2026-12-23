@@ -93,6 +93,8 @@ def run_inspection(
     from pathlib import Path
 
     dets, meta = predict_detections(weights, image_path, imgsz=imgsz)
+    meta = dict(meta)
+    meta["weights"] = Path(weights).name  # 报告不写本机绝对路径
     img = cv2.imread(image_path)
     if img is None:
         raise FileNotFoundError(f"无法读取图像: {image_path}")

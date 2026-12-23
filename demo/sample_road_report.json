@@ -1,7 +1,7 @@
 {
   "project": "powerline-uav-inspection",
   "task": "电力线路走廊外部隐患巡检（航拍目标检测代理任务）",
-  "generated_at": "2026-12-23T11:35:00",
+  "generated_at": "2026-12-23T11:36:53",
   "image": "demo/sample_road.jpg",
   "image_size": [
     1920,
@@ -37,7 +37,7 @@
     "buffer_ratio": 0.12
   },
   "model": {
-    "weights": "/home/user/Doubao/chats/38456112823387650/uav2/repo_clone/uav_y11n_960_v31_best.pt",
+    "weights": "uav_y11n_960_v31_best.pt",
     "imgsz": 960,
     "conf": 0.25,
     "iou": 0.7,
