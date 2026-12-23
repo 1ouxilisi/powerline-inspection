@@ -42,7 +42,12 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（73 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单、图像质量前置检查、切片融合逻辑、本地 HTTP 服务、ZIP 批量检测、复核台账、轨道 A 走廊 HTTP 服务与服务基准辅助函数）。
+- 单测：`python3 -m unittest discover -s tests -v`（77 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单、图像质量前置检查、切片融合逻辑、本地 HTTP 服务、ZIP 批量检测、复核台账、轨道 A 走廊 HTTP 服务与服务基准辅助函数）。
 - 本地 HTTP 服务：`serve_inspection.py` 加载双轨权重，其中轨道 A 提供 `GET /corridor` 上传页、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲）与 `POST /api/corridor/inspect_batch`（ZIP 批量，所有帧共用同一走廊多边形），与轨道 B 共享复核台账；`sample_road.jpg` 实测 32 事件（4/3/25）与 `demo/sample_road_report.json` 一致，三张样例 ZIP 批量为 85 事件（10/10/65）、坏图记失败项；GSD/缓冲区仍为调用方假设值，不是现场标定。`benchmark_service.py` 在 4 vCPU 主机 CPU 上实测双轨服务 1/2/4 并发（每档 8 个请求、0 错误）：并发提高只带来有限吞吐上升与明显排队延迟，详见 `docs/service_bench.json`，不是边缘设备数据。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。
+## 可选 ONNX 推理路径（轨道 A）
+
+- `load_model("*.onnx")` 走 `powerline_inspect/onnx_model.py`（ONNX Runtime，不依赖 PyTorch/Ultralytics 做轨道 A 推理）；`serve_inspection.py --corridor-weights .../uav_y11n_960_v31.onnx` 可启动统一服务。
+- 与 PyTorch 权重在 3 张 VisDrone 演示图上对照（conf=0.25、iou=0.7、同类 IoU≥0.5，`docs/corridor_onnx_verify.json`）：检测框 106 vs 110、匹配 94（平均 IoU 0.94）、PyTorch 独有 12 / ONNX 独有 16；走廊事件 84 vs 88；端到端推理中位延迟 PyTorch 95.0 ms vs ONNX 133.8 ms（15 样本、主机 CPU）。
+- 结论：ONNX 在本机没有更快，且与 PyTorch 存在少量框/置信度差异，不是数值等价；只作为可选的无 PyTorch 部署路径，不宣称精度提升或加速。

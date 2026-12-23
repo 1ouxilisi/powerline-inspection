@@ -17,7 +17,11 @@ LEVEL_COLORS = {
 
 
 def load_model(weights: str):
-    """加载 YOLO 模型一次，供批处理多图复用。"""
+    """加载 YOLO 模型一次，供批处理多图复用；`.onnx` 走轻量 ONNX Runtime 封装。"""
+    if str(weights).lower().endswith(".onnx"):
+        from .onnx_model import OnnxYoloModel
+
+        return OnnxYoloModel(str(weights))
     from ultralytics import YOLO
 
     return YOLO(weights)

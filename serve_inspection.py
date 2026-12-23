@@ -23,7 +23,7 @@ from powerline_inspect.service import InspectionService, create_server
 def main() -> int:
     ap = argparse.ArgumentParser(description="双轨本地 HTTP 巡检服务（走廊隐患 + 绝缘子缺陷）")
     ap.add_argument("--insulator-weights", required=True, help="轨道 B 权重（.onnx 或 .pt）")
-    ap.add_argument("--corridor-weights", required=True, help="轨道 A 权重（.pt）")
+    ap.add_argument("--corridor-weights", required=True, help="轨道 A 权重（.pt 或静态 .onnx；ONNX 输入尺寸需与 --corridor-imgsz 一致）")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--ins-imgsz", type=int, default=640)

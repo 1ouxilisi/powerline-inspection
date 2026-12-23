@@ -1,0 +1,162 @@
+{
+  "project": "powerline-uav-inspection",
+  "report_type": "corridor_onnx_verify",
+  "generated_at": "2026-12-23T07:45:58+00:00",
+  "weights": "uav_y11n_960_v31_best.pt",
+  "onnx": "uav_y11n_960_v31.onnx",
+  "onnx_size_mb": 10.34,
+  "imgsz": 960,
+  "conf": 0.25,
+  "iou": 0.7,
+  "match_iou_threshold": 0.5,
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "note": "主机 CPU，同一进程内交替运行 PyTorch 与 ONNX Runtime；延迟含预处理/后处理，不含 HTTP/Base64/编码。"
+  },
+  "images": [
+    {
+      "image": "sample_road.jpg",
+      "id": "frame_02999",
+      "detections": {
+        "pytorch": 35,
+        "onnx": 37,
+        "matched": 32,
+        "pytorch_only": 3,
+        "onnx_only": 5,
+        "matched_mean_iou": 0.9421,
+        "matched_min_iou": 0.7221,
+        "max_abs_conf_diff": 0.1133
+      },
+      "events": {
+        "pytorch": {
+          "total": 32,
+          "counts": {
+            "critical": 4,
+            "warn": 3,
+            "info": 25
+          },
+          "max_level": "critical"
+        },
+        "onnx": {
+          "total": 34,
+          "counts": {
+            "critical": 4,
+            "warn": 5,
+            "info": 25
+          },
+          "max_level": "critical"
+        }
+      },
+      "latency_ms": {
+        "pytorch_median": 137.9,
+        "onnx_median": 235.4,
+        "runs": 5
+      }
+    },
+    {
+      "image": "sample_road_b.jpg",
+      "id": "frame_03499",
+      "detections": {
+        "pytorch": 34,
+        "onnx": 34,
+        "matched": 28,
+        "pytorch_only": 6,
+        "onnx_only": 6,
+        "matched_mean_iou": 0.9409,
+        "matched_min_iou": 0.6163,
+        "max_abs_conf_diff": 0.2183
+      },
+      "events": {
+        "pytorch": {
+          "total": 22,
+          "counts": {
+            "critical": 3,
+            "warn": 7,
+            "info": 12
+          },
+          "max_level": "critical"
+        },
+        "onnx": {
+          "total": 24,
+          "counts": {
+            "critical": 3,
+            "warn": 7,
+            "info": 14
+          },
+          "max_level": "critical"
+        }
+      },
+      "latency_ms": {
+        "pytorch_median": 94.4,
+        "onnx_median": 133.8,
+        "runs": 5
+      }
+    },
+    {
+      "image": "sample_road_c.jpg",
+      "id": "frame_03999",
+      "detections": {
+        "pytorch": 37,
+        "onnx": 39,
+        "matched": 34,
+        "pytorch_only": 3,
+        "onnx_only": 5,
+        "matched_mean_iou": 0.9384,
+        "matched_min_iou": 0.8266,
+        "max_abs_conf_diff": 0.0858
+      },
+      "events": {
+        "pytorch": {
+          "total": 30,
+          "counts": {
+            "critical": 2,
+            "warn": 3,
+            "info": 25
+          },
+          "max_level": "critical"
+        },
+        "onnx": {
+          "total": 30,
+          "counts": {
+            "critical": 2,
+            "warn": 3,
+            "info": 25
+          },
+          "max_level": "critical"
+        }
+      },
+      "latency_ms": {
+        "pytorch_median": 77.3,
+        "onnx_median": 109.6,
+        "runs": 5
+      }
+    }
+  ],
+  "totals": {
+    "images": 3,
+    "pytorch_detections": 106,
+    "onnx_detections": 110,
+    "matched": 94,
+    "pytorch_only": 12,
+    "onnx_only": 16,
+    "pytorch_events": 84,
+    "onnx_events": 88
+  },
+  "latency_ms": {
+    "pytorch": {
+      "samples": 15,
+      "median_ms": 95.0,
+      "min_ms": 60.2,
+      "max_ms": 158.9
+    },
+    "onnx": {
+      "samples": 15,
+      "median_ms": 133.8,
+      "min_ms": 105.4,
+      "max_ms": 361.4
+    },
+    "runs_per_image": 5
+  },
+  "scope_note": "仅对照 3 张 VisDrone 演示图上的框匹配与走廊规则汇总，不是完整 VisDrone 验证集 mAP，也不能证明 ONNX 与 PyTorch 数值等价；ONNX 只用于提供无 PyTorch 依赖的部署路径。GSD/buffer 为 manifest 中的演示假设值，不是现场标定；主机 CPU 延迟不是边缘设备实测。"
+}

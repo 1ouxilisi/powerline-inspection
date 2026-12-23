@@ -122,6 +122,11 @@ def main() -> None:
             cell = lv[key]
             assert cell["requests"] == cell["ok"] and cell["errors"] == 0, f"bench failure in {key} c={lv['concurrency']}"
             assert cell["p50_ms"] is not None and cell["rps"] > 0
+    cor_onnx = json.loads((ROOT / "docs/corridor_onnx_verify.json").read_text(encoding="utf-8"))
+    assert cor_onnx.get("report_type") == "corridor_onnx_verify"
+    assert cor_onnx["totals"]["images"] == 3 and cor_onnx["totals"]["matched"] > 0
+    assert cor_onnx["latency_ms"]["pytorch"]["median_ms"] > 0
+    assert cor_onnx["latency_ms"]["onnx"]["median_ms"] > 0
     fail = load("demo/failure_cases/failure_cases.json")
     assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
     assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]

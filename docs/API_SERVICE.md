@@ -60,6 +60,8 @@ curl -s -X POST -H 'Content-Type: application/json' \
 
 台账中的轨道 A 条目字段：`track="corridor"`、`id`/`review_id`、`image`、`level`（`critical`/`warn`/`info`/`none`）、`issue`、`score`（最高风险分，无事件为 0）、`metric_label="风险分"`、`detail`（`目标 N · 严重 a · 关注 b · 提示 c`）、`event_count`、`critical_count`、`warn_count`、`info_count`、`max_level`、`max_risk_score`、`image_quality`、`operating_point`、`weights`、`review_status`、`review_note` 等；导出 `source.tracks` 同时列出两条轨道权重，`totals` 增加 `corridor_items`、`insulator_items`、`corridor_with_target`（`with_defect`/`normal` 仍只统计绝缘子条目，`critical` 统计两条轨道中含严重项的条目）。
 
+轨道 A 权重 `--corridor-weights` 既可以是 `.pt`（Ultralytics），也可以是静态 `.onnx`（由 `load_model` 自动识别，走轻量 ONNX Runtime 封装 `powerline_inspect/onnx_model.py`，不依赖 PyTorch/Ultralytics 做轨道 A 推理；ONNX 输入尺寸须与 `--corridor-imgsz` 一致，默认 960）。ONNX 只是可选的部署路径，不与 PyTorch 等价：`verify_corridor_onnx.py` 在 3 张 VisDrone 演示图上对照（conf=0.25、iou=0.7、同类 IoU≥0.5 贪心匹配，`docs/corridor_onnx_verify.json`）——检测框 PyTorch 106 个 / ONNX 110 个，匹配 94 个（匹配平均 IoU 0.94），PyTorch 独有 12 个、ONNX 独有 16 个，最大置信度差 0.2183；走廊规则事件 84 vs 88（逐图 32→34、22→24、30→30）。端到端模型调用（含前/后处理、不含 HTTP/编码，主机 CPU 同进程交替、每图 5 次共 15 样本）中位延迟 PyTorch 95.0 ms（60.2–158.9）vs ONNX 133.8 ms（105.4–361.4）——本机上 ONNX 没有更快。用轨道 A ONNX 权重启动统一服务实测：`sample_road.jpg` 单图 34 事件（4 critical / 5 warn / 25 info），三张样例 ZIP 批量（默认多边形、GSD 5.0 / buffer 8.0）92 事件（10/14/68）、3 张标注图，而 PyTorch 权重下分别为 32 事件（4/3/25）与 85 事件（10/10/65）。这些差异只说明导出后少量边界框/置信度变化，不构成精度提升或等价声明。
+
 轨道 A 页面实测截图（`sample_road.jpg`，默认走廊多边形，GSD=5.0、buffer_m=8.0；页面无外链资源）：
 
 ![轨道 A 走廊外部隐患上传页截图](service_corridor_screenshot.png)
@@ -213,7 +215,7 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 73 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 77 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 
