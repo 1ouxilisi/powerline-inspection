@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""校验仓库内演示 JSON / HTML / 链接 / 一页纸的一致性（不加载权重）。"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parent.parent
+DEMO = ROOT / "demo"
+
+
+def load(rel: str):
+    p = ROOT / rel
+    assert p.is_file(), f"missing {rel}"
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def check_totals(rel: str, expected: dict) -> dict:
+    data = load(rel)
+    got = data.get("totals", {})
+    assert got == expected, f"{rel} totals mismatch: {got} != {expected}"
+    return data
+
+
+def check_html_links(html_path: Path) -> int:
+    html = html_path.read_text(encoding="utf-8")
+    n = 0
+    for m in re.finditer(r'(?:src|href)="([^"]+)"', html):
+        u = m.group(1)
+        if u.startswith(("http://", "https://", "#", "mailto:", "data:", "javascript:")):
+            continue
+        target = (html_path.parent / unquote(u.split("#")[0].split("?")[0])).resolve()
+        assert target.exists(), f"{html_path.relative_to(ROOT)} -> missing link {u}"
+        n += 1
+    return n
+
+
+def main() -> None:
+    check_totals("demo/batch/batch_report.json",
+                 {"images": 3, "events": 84, "critical": 9, "warn": 13, "info": 62})
+    check_totals("demo/insulator_batch/insulator_batch_report.json",
+                 {"images": 5, "with_defect": 3, "with_critical": 3, "defects": 3,
+                  "critical": 3, "warn": 0, "insulators": 5})
+    seq = check_totals("demo/sequence/sequence_report.json",
+                       {"frames": 3, "frames_with_critical": 3, "events": 145, "tracks": 60,
+                        "persistent_tracks": 47, "critical_tracks": 9, "merged_events": 85})
+    assert [f["id"] for f in seq["frames"]] == ["pan_0", "pan_1", "pan_2"]
+    assert "平移裁剪" in seq.get("scope_note", ""), "sequence scope note must say pan-cropped demo"
+    sortie = check_totals("demo/sortie_report/sortie_report.json",
+                          {"queued": 6, "corridor_images": 3, "corridor_critical": 9,
+                           "insulator_images": 5, "insulator_with_defect": 3,
+                           "sequence_frames": 3, "sequence_tracks": 60,
+                           "sequence_persistent": 47})
+    assert sortie.get("human_review_required") is True
+    assert len(sortie.get("review_queue", [])) == 6
+
+    links = 0
+    for page in ["demo/batch/index.html", "demo/insulator_batch/index.html",
+                 "demo/sequence/index.html", "demo/sortie_report/index.html"]:
+        p = ROOT / page
+        assert p.is_file(), f"missing {page}"
+        links += check_html_links(p)
+    sortie_html = (ROOT / "demo/sortie_report/index.html").read_text(encoding="utf-8")
+    for needle in ['data-track-filter="corridor"', 'data-track-filter="insulator"',
+                   'id="export-review"', "</script>", "多帧时序：3 帧 / 145 事件"]:
+        assert needle in sortie_html, f"sortie html missing {needle!r}"
+    assert not re.search(r'src="(?:https?:)?//', sortie_html), "sortie page should not hotlink images"
+
+    bench = load("docs/cplid_onnx_bench.json")
+    assert bench["input"] == "1x3x640x640"
+    assert bench["benchmark"]["threads_4"]["mean_ms"] > 0
+    assert bench["benchmark"]["threads_1"]["mean_ms"] > 0
+
+    pdf = (ROOT / "docs/powerline-inspection-one-pager.pdf").read_bytes()
+    assert pdf.startswith(b"%PDF"), "one-pager is not a PDF"
+    pages = len(re.findall(rb"/Type\s*/Page[^s]", pdf))
+    assert pages == 1, f"one-pager should be 1 page, got {pages}"
+
+    print(f"demo artifacts OK: 4 dashboards, {links} local links, totals match, one-pager 1 page")
+
+
+if __name__ == "__main__":
+    main()

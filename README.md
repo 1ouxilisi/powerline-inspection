@@ -41,7 +41,29 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 32 项单测；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 32 项单测，并运行 `scripts/check_demo_artifacts.py` 校验四个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+
+### 一键重建演示产物
+
+`scripts/rebuild_demos.sh` 按顺序重建四个演示目录（走廊批处理 → 绝缘子批处理 → 多帧时序 → 统一复核单），需要两个本地权重（不入库），路径可用环境变量覆盖：
+
+```bash
+UAV_WEIGHTS=/path/to/uav_y11n_960_v31_best.pt \
+CPLID_WEIGHTS=/path/to/cplid_y11n_640_best.pt \
+CPLID_IMAGES_DIR=/path/to/cplid_val_images \
+OUT_ROOT=/tmp/powerline_demo \
+bash scripts/rebuild_demos.sh
+```
+
+`CPLID_IMAGES_DIR` 只需含演示用的 `000/010/123/0071/0094.jpg` 五张；脚本会临时软链它们，不会复制完整验证集。已实测旁路重建到 `/tmp` 后四份 JSON 的 `totals` 与仓库 `demo/` 完全一致（84 事件 / 5 图 3 缺陷 / 145 事件 60 track / 6 条复核队列）。
+
+无权重环境可运行：
+
+```bash
+python3 scripts/check_demo_artifacts.py
+```
+
+该脚本校验四个演示 JSON 的关键汇总、4 个看板的 40 处本地链接、复核单轨道筛选/多帧入口与一页纸 PDF 是否仍为 1 页；CI 也会执行它。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -240,6 +262,9 @@ powerline-inspection/
 │   ├── insulator_batch.py        # 轨道 B 批处理汇总、CSV 与 HTML 看板渲染
 │   ├── sequence.py               # 多帧事件关联、track 汇总与时间线 HTML
 │   └── sortie.py                 # 统一复核队列、汇总 JSON 与 HTML 渲染
+├── scripts/
+│   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
+│   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
 ├── tests/                        # 32 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
