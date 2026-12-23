@@ -235,8 +235,11 @@ class TestServiceHTTP(unittest.TestCase):
         self.assertIn("/api/inspect", page)
         self.assertIn("/api/reviews", page)
         self.assertIn("导出复核 JSON", page)
+        self.assertIn("导入复核 JSON", page)
+        self.assertIn("/api/reviews/import", page)
         self.assertEqual(data["review_items"], 0)
         self.assertIn("reviews", data["endpoints"])
+        self.assertIn("review_import", data["endpoints"])
         self.assertNotIn("http://", page.replace("http://127.0.0.1", ""))
 
     def test_inspect_http_and_errors(self):
@@ -334,6 +337,86 @@ class TestServiceHTTP(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, status)
                 err = json.loads(ctx.exception.read())
                 self.assertEqual(err["error"], code)
+
+    def post_import(self, payload, content_type="application/json"):
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            self.url("/api/reviews/import"), data=body, method="POST",
+            headers={"Content-Type": content_type},
+        )
+        return urllib.request.urlopen(req, timeout=5)
+
+    def test_review_import_http_flow(self):
+        for name in ("018.jpg", "0071.jpg"):
+            req = urllib.request.Request(
+                self.url(f"/api/inspect?conf=0.35&name={name}"),
+                data=checkerboard_jpeg(), method="POST",
+                headers={"Content-Type": "image/jpeg"},
+            )
+            urllib.request.urlopen(req, timeout=10).read()
+        # 先给 svc-0001 写一条备注，导入时缺省 note 应保留
+        with self.post_status("svc-0001", {"status": "pending", "note": "人工备注"}) as r:
+            self.assertEqual(r.status, 200)
+        payload = {"report": "demo_sortie", "exported_at": "2026-12-23T09:00:00Z", "items": [
+            {"track": "insulator", "id": "svc-0001", "origin": "service", "status": "verified"},
+            {"track": "insulator", "id": "svc-0002", "origin": "service", "status": "flagged"},
+            {"track": "insulator", "id": "svc-9999", "origin": "service", "status": "flagged"},
+            {"track": "insulator", "id": "svc-0001", "origin": "service", "status": "bad"},
+        ]}
+        with self.post_import(payload) as r:
+            out = json.loads(r.read())
+        self.assertEqual(r.status, 200)
+        self.assertEqual(out["applied"], 2)
+        self.assertEqual(out["changed"], 2)
+        self.assertEqual(out["skipped_unknown"], 1)
+        self.assertEqual(out["skipped_invalid"], 1)
+        self.assertEqual(out["totals"]["verified"], 1)
+        self.assertEqual(out["totals"]["flagged"], 1)
+        self.assertEqual(out["totals"]["pending"], 0)
+        with urllib.request.urlopen(self.url("/api/reviews"), timeout=5) as r:
+            listing = json.loads(r.read())
+        by_id = {x["review_id"]: x for x in listing["items"]}
+        self.assertEqual(by_id["svc-0001"]["review_status"], "verified")
+        self.assertEqual(by_id["svc-0001"]["review_note"], "人工备注")
+        self.assertEqual(by_id["svc-0002"]["review_status"], "flagged")
+        # 幂等重复导入：applied 2 / changed 0
+        with self.post_import(payload) as r:
+            again = json.loads(r.read())
+        self.assertEqual((again["applied"], again["changed"], again["unchanged"]), (2, 0, 2))
+        with urllib.request.urlopen(self.url("/api/reviews/export"), timeout=5) as r:
+            exported = json.loads(r.read())
+        self.assertEqual(exported["totals"]["verified"], 1)
+        self.assertEqual(exported["totals"]["flagged"], 1)
+
+    def test_review_import_http_errors(self):
+        req = urllib.request.Request(
+            self.url("/api/inspect?name=018.jpg"), data=checkerboard_jpeg(),
+            method="POST", headers={"Content-Type": "image/jpeg"},
+        )
+        urllib.request.urlopen(req, timeout=10).read()
+        cases = [
+            ({"items": []}, "text/plain", 415, "unsupported_media_type"),
+            (b"{", "application/json", 400, "invalid_json"),
+            ({"report": "x"}, "application/json", 400, "invalid_review_import"),
+            ({"items": "bad"}, "application/json", 400, "invalid_review_import"),
+            ([], "application/json", 400, "invalid_review_import"),
+        ]
+        for payload, ctype, status, code in cases:
+            with self.subTest(code=code, status=status):
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    self.post_import(payload, content_type=ctype).read()
+                self.assertEqual(ctx.exception.code, status)
+                err = json.loads(ctx.exception.read())
+                self.assertEqual(err["error"], code)
+        big = json.dumps({"items": [{"id": "svc-0001", "status": "verified", "note": "x" * 100}] * 3000}).encode()
+        req = urllib.request.Request(
+            self.url("/api/reviews/import"), data=big, method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=5).read()
+        self.assertEqual(ctx.exception.code, 413)
+        self.assertEqual(json.loads(ctx.exception.read())["error"], "payload_too_large")
 
     def test_batch_http_flow(self):
         archive = make_zip({"018.jpg": checkerboard_jpeg(), "0071.jpg": checkerboard_jpeg()})

@@ -117,6 +117,8 @@ PAGE_HTML = """<!doctype html>
       <div class="row">
         <button id="refresh-btn" class="small" type="button">刷新</button>
         <button id="export-btn" class="small" type="button">导出复核 JSON</button>
+        <button id="review-import-btn" class="small" type="button">导入复核 JSON</button>
+        <input id="review-import-file" type="file" accept="application/json,.json" style="display:none">
       </div>
     </div>
     <div style="overflow:auto; margin-top:10px">
@@ -125,10 +127,11 @@ PAGE_HTML = """<!doctype html>
         <tbody id="review-body"><tr><td colspan="8" class="status">加载中…</td></tr></tbody>
       </table>
     </div>
-    <p class="status" style="margin:10px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。无鉴权，仅本机演示。</p>
+    <p id="review-import-status" class="status" style="margin:8px 0 0"></p>
+    <p class="status" style="margin:8px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。可从统一复核单导出复核 JSON 后在此导入（POST /api/reviews/import），仅更新已存在的服务条目。无鉴权，仅本机演示。</p>
   </div>
 
-  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health<!--CORRIDOR_LINK-->。<br>
+  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、POST /api/reviews/import、GET /api/reviews/export · 健康检查：GET /health<!--CORRIDOR_LINK-->。<br>
   边界：仅在 CPLID 公开数据集微调权重上做本地演示；缺陷部分含合成图像，验证集仅 170 张；服务未做鉴权/HTTPS/并发队列/多用户工单，不用于生产。</footer>
 </div>
 <script>
@@ -143,6 +146,9 @@ const reviewBody = document.getElementById('review-body');
 const queueSummary = document.getElementById('queue-summary');
 const refreshBtn = document.getElementById('refresh-btn');
 const exportBtn = document.getElementById('export-btn');
+const reviewImportBtn = document.getElementById('review-import-btn');
+const reviewImportFile = document.getElementById('review-import-file');
+const reviewImportStatus = document.getElementById('review-import-status');
 const zipEl = document.getElementById('zipfile');
 const batchBtn = document.getElementById('batch-go');
 const batchStatus = document.getElementById('batch-status');
@@ -261,6 +267,30 @@ async function loadReviews() {
   }
 }
 refreshBtn.addEventListener('click', loadReviews);
+reviewImportBtn.addEventListener('click', () => reviewImportFile.click());
+reviewImportFile.addEventListener('change', async () => {
+  const file = reviewImportFile.files && reviewImportFile.files[0];
+  if (!file) return;
+  reviewImportStatus.textContent = '导入中…';
+  try {
+    let payload;
+    try { payload = JSON.parse(await file.text()); }
+    catch (e) { throw new Error('不是合法 JSON'); }
+    const res = await fetch('/api/reviews/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+    reviewImportStatus.textContent = '导入完成：匹配 ' + data.applied + ' 条（变更 ' + data.changed +
+      '，未知 ' + data.skipped_unknown + '，无效 ' + data.skipped_invalid + '）';
+    await loadReviews();
+  } catch (err) {
+    reviewImportStatus.textContent = '导入失败：' + err.message;
+  } finally {
+    reviewImportFile.value = '';
+  }
+});
 exportBtn.addEventListener('click', async () => {
   exportBtn.disabled = true;
   try {
@@ -632,6 +662,7 @@ def create_server(
                     "inspect_batch": "POST /api/inspect_batch",
                     "reviews": "GET /api/reviews",
                     "review_status": "POST /api/reviews/{id}/status",
+                    "review_import": "POST /api/reviews/import",
                     "review_export": "GET /api/reviews/export",
                     "health": "GET /health",
                 }
@@ -707,6 +738,32 @@ def create_server(
             except KeyError:
                 raise ServiceError(404, "review_not_found", f"未知复核条目: {review_id}")
             self._json(200, item)
+
+        def _handle_review_import(self) -> None:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise ServiceError(415, "unsupported_media_type", "请发送 application/json")
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None:
+                raise ServiceError(411, "length_required", "缺少 Content-Length")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length < 0:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length > 262144:
+                raise ServiceError(413, "payload_too_large", "复核导入请求超过上限 262144 字节")
+            raw = self.rfile.read(length)
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                raise ServiceError(400, "invalid_json", "请求体不是合法 JSON")
+            try:
+                result = service.ledger.apply_review_state(payload)
+            except ValueError as err:
+                raise ServiceError(400, "invalid_review_import", str(err))
+            self._json(200, result)
 
         def _handle_corridor_inspect(self, parsed: Any) -> None:
             if corridor_service is None:
@@ -849,6 +906,15 @@ def create_server(
                 except Exception:
                     traceback.print_exc()
                     self._error(ServiceError(500, "batch_failed", "批量推理过程发生内部错误"))
+                return
+            if parsed.path == "/api/reviews/import":
+                try:
+                    self._handle_review_import()
+                except ServiceError as err:
+                    self._error(err)
+                except OSError:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "ledger_write_failed", "复核台账写入失败"))
                 return
             if parsed.path not in ("/api/inspect", "/inspect"):
                 match = re.fullmatch(r"/api/reviews/([^/]+)/status", parsed.path)

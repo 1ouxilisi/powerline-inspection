@@ -556,7 +556,7 @@ def render_sortie_html(report: dict[str, Any]) -> str:
       </tbody>
     </table>
   </div>
-  <footer>优先级 P1 表示严重条目。队列按各轨道输出的 0–100 分数 / 置信度做统一展示排序，仅用于演示复核入口；两条轨道使用不同数据集与模型，分值不代表可比的现场风险，也不能作为验收依据。页面可导入本地服务导出的 service_review_ledger JSON（“示例服务台账”即一份真实导出），导入条目仅在当前浏览器内展示与标记，不上传服务器、不写回服务台账。</footer>
+  <footer>优先级 P1 表示严重条目。队列按各轨道输出的 0–100 分数 / 置信度做统一展示排序，仅用于演示复核入口；两条轨道使用不同数据集与模型，分值不代表可比的现场风险，也不能作为验收依据。页面可导入本地服务导出的 service_review_ledger JSON（“示例服务台账”即一份真实导出），导入条目仅在当前浏览器内展示与标记，不上传服务器；导出的复核 JSON 可通过本地服务 POST /api/reviews/import 或脚本 apply_review_export.py 主动回写服务台账（未回写前不改变服务端）。</footer>
 </div>
 {script_html}
 </body>

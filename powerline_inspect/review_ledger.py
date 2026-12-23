@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import tempfile
@@ -51,6 +52,152 @@ def validate_note(note: Any) -> str:
     if len(note) > MAX_NOTE_LEN:
         raise ValueError(f"note 最长 {MAX_NOTE_LEN} 字符")
     return note
+
+
+def compute_totals(items: list[dict[str, Any]]) -> dict[str, int]:
+    """从台账条目列表计算导出汇总（供 ReviewLedger 与离线回写共用）。"""
+    insulator = [x for x in items if x.get("track", "insulator") == "insulator"]
+    corridor = [x for x in items if x.get("track") == "corridor"]
+    return {
+        "items": len(items),
+        "pending": sum(1 for x in items if x.get("review_status") == "pending"),
+        "verified": sum(1 for x in items if x.get("review_status") == "verified"),
+        "flagged": sum(1 for x in items if x.get("review_status") == "flagged"),
+        "insulator_items": len(insulator),
+        "corridor_items": len(corridor),
+        "with_defect": sum(1 for x in insulator if int(x.get("defect_count", 0) or 0) > 0),
+        "normal": sum(1 for x in insulator if int(x.get("defect_count", 0) or 0) == 0),
+        "corridor_with_target": sum(
+            1 for x in corridor if int(x.get("event_count", 0) or 0) > 0
+        ),
+        "critical": sum(1 for x in items if int(x.get("critical_count", 0) or 0) > 0),
+    }
+
+
+def apply_review_entries(
+    items: list[dict[str, Any]],
+    payload: Any,
+    *,
+    now_iso: str | None = None,
+) -> dict[str, Any]:
+    """把统一复核单导出的浏览器复核 JSON 合并进台账条目（原地修改 items）。
+
+    payload 形状：{"items": [{"track": "insulator"|"corridor", "id": "svc-0001",
+    "status": "pending"|"verified"|"flagged", "note": "可选"}]}。
+    - 只更新已存在的服务条目（按 track+id 匹配；未提供 track 时仅在 id 唯一时匹配）。
+    - 支持可选 note 覆盖服务端备注；浏览器默认导出不含 note，此时保留服务端原备注。
+    - 未知条目与非法条目只计数，不抛异常，不中断其他条目；payload 结构非法才抛 ValueError。
+    - 状态和备注都未变化的条目不更新时间戳，也不计入 changed。
+    """
+    if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+        raise ValueError("复核导入 JSON 需要包含 items 数组")
+    now = now_iso or _now_iso()
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    by_id: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        rid = str(item.get("review_id") or item.get("id") or "")
+        track = str(item.get("track") or "insulator")
+        if not rid:
+            continue
+        by_key[(track, rid)] = item
+        by_id.setdefault(rid, []).append(item)
+    applied = changed = unchanged = skipped_unknown = skipped_invalid = 0
+    applied_ids: list[str] = []
+    unknown_ids: list[str] = []
+    invalid_entries: list[dict[str, Any]] = []
+    for idx, entry in enumerate(payload.get("items", [])):
+        if not isinstance(entry, dict):
+            skipped_invalid += 1
+            if len(invalid_entries) < 20:
+                invalid_entries.append({"index": idx, "reason": "not_object"})
+            continue
+        rid = str(entry.get("id") or entry.get("review_id") or "").strip()
+        track = entry.get("track")
+        if track is not None and track not in ("insulator", "corridor"):
+            skipped_invalid += 1
+            if len(invalid_entries) < 20:
+                invalid_entries.append({"index": idx, "id": rid, "reason": "invalid_track"})
+            continue
+        if not rid:
+            skipped_invalid += 1
+            if len(invalid_entries) < 20:
+                invalid_entries.append({"index": idx, "reason": "missing_id"})
+            continue
+        try:
+            status = validate_status(entry.get("status"))
+        except ValueError:
+            skipped_invalid += 1
+            if len(invalid_entries) < 20:
+                invalid_entries.append({"index": idx, "id": rid, "reason": "invalid_status"})
+            continue
+        note_present = "note" in entry
+        note = None
+        if note_present:
+            try:
+                note = validate_note(entry.get("note"))
+            except ValueError:
+                skipped_invalid += 1
+                if len(invalid_entries) < 20:
+                    invalid_entries.append({"index": idx, "id": rid, "reason": "invalid_note"})
+                continue
+        if track in ("insulator", "corridor"):
+            target = by_key.get((track, rid))
+        else:
+            matches = by_id.get(rid, [])
+            target = matches[0] if len(matches) == 1 else None
+        if target is None:
+            skipped_unknown += 1
+            unknown_ids.append(rid)
+            continue
+        applied += 1
+        applied_ids.append(rid)
+        did_change = False
+        if target.get("review_status") != status:
+            target["review_status"] = status
+            did_change = True
+        if note_present and target.get("review_note", "") != note:
+            target["review_note"] = note
+            did_change = True
+        if did_change:
+            target["updated_at"] = now
+            changed += 1
+        else:
+            unchanged += 1
+    return {
+        "applied": applied,
+        "changed": changed,
+        "unchanged": unchanged,
+        "skipped_unknown": skipped_unknown,
+        "skipped_invalid": skipped_invalid,
+        "applied_ids": applied_ids,
+        "unknown_ids": unknown_ids,
+        "invalid_entries": invalid_entries,
+    }
+
+
+def merge_review_state_into_export(
+    export_payload: dict[str, Any],
+    review_payload: Any,
+    *,
+    now_iso: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """离线合并：把统一复核单导出的复核 JSON 应用到 service_review_ledger 导出对象。
+
+    返回 (新的导出对象, 导入汇总)。不修改入参；更新 generated_at / totals，并在
+    review_import 中记录最近一次导入摘要与时间。
+    """
+    if not isinstance(export_payload, dict) or export_payload.get("report_type") != "service_review_ledger":
+        raise ValueError("服务台账导出需要 report_type=service_review_ledger")
+    queue = export_payload.get("review_queue")
+    if not isinstance(queue, list):
+        raise ValueError("服务台账导出缺少 review_queue 数组")
+    out = copy.deepcopy(export_payload)
+    now = now_iso or _now_iso()
+    summary = apply_review_entries(out["review_queue"], review_payload, now_iso=now)
+    out["generated_at"] = now
+    out["totals"] = compute_totals(out["review_queue"])
+    out["review_import"] = {"imported_at": now, **summary}
+    return out, summary
 
 
 class ReviewLedger:
@@ -216,22 +363,17 @@ class ReviewLedger:
     def totals(self) -> dict[str, int]:
         with self._lock:
             items = list(self._items)
-        insulator = [x for x in items if x.get("track", "insulator") == "insulator"]
-        corridor = [x for x in items if x.get("track") == "corridor"]
-        return {
-            "items": len(items),
-            "pending": sum(1 for x in items if x["review_status"] == "pending"),
-            "verified": sum(1 for x in items if x["review_status"] == "verified"),
-            "flagged": sum(1 for x in items if x["review_status"] == "flagged"),
-            "insulator_items": len(insulator),
-            "corridor_items": len(corridor),
-            "with_defect": sum(1 for x in insulator if int(x.get("defect_count", 0)) > 0),
-            "normal": sum(1 for x in insulator if int(x.get("defect_count", 0)) == 0),
-            "corridor_with_target": sum(
-                1 for x in corridor if int(x.get("event_count", 0)) > 0
-            ),
-            "critical": sum(1 for x in items if int(x.get("critical_count", 0)) > 0),
-        }
+        return compute_totals(items)
+
+    def apply_review_state(self, payload: Any) -> dict[str, Any]:
+        """把统一复核单导出的复核 JSON 应用到当前台账；返回导入汇总与最新 totals。"""
+        with self._lock:
+            summary = apply_review_entries(self._items, payload)
+            if summary["changed"] > 0:
+                self._persist()
+            summary = dict(summary)
+            summary["totals"] = compute_totals(self._items)
+            return summary
 
     def export(self, *, weights: str = "", tracks: dict[str, str] | None = None) -> dict[str, Any]:
         with self._lock:

@@ -225,6 +225,17 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 仓库内 `demo/sortie_report/service_review_export.example.json`（站点 `powerline/service_review_export.example.json`）是真实导出示例：双轨服务 PT 权重下，`POST /api/corridor/inspect_batch` 上传 3 张走廊样例（默认多边形、GSD 5.0、buffer 8.0）得到 85 事件（`svc-0001/0002/0003`），`POST /api/inspect?conf=0.35` 上传 `018.jpg`（2 defect，critical 0.8596 → `svc-0004`）与 `0071.jpg`（0 defect → `svc-0005`）；随后把 `svc-0001` / `svc-0004` 标为 `verified`、`svc-0002` 标为 `flagged` 并写备注后导出。导出汇总：`items 5 / pending 2 / verified 2 / flagged 1 / corridor_items 3 / insulator_items 2 / with_defect 1 / normal 1 / corridor_with_target 3 / critical 4`。Playwright 本地实测该示例：初始 6 行 → 导入后 11 行（5 行 `data-origin="service"`，状态依次为 `svc-0005 pending`、`svc-0004 verified`、`svc-0003 pending`、`svc-0002 flagged`、`svc-0001 verified`），进度 `已复核 2 / 11 · 存疑 1`；轨道 A 筛选可见 6 行；把 `svc-0005` 改为存疑后进度 `已复核 2 / 11 · 存疑 2`；导出 11 项含 5 条 `origin=service` 且保留 `svc-0005` 的最新状态；重复导入 0 新增 / 跳过 5；非法文件报错且行数保持 11。该示例只验证“服务台账导出 → 在线复核页导入/筛选/标记/再导出”链路，不代表真实工单或现场验收。
 
+## 复核 JSON 回写服务台账（`POST /api/reviews/import` + `apply_review_export.py`）
+
+统一复核单导出的 `review_state_*.json`（`{"items":[{"track":"insulator","id":"svc-0001","status":"verified"}]}`）可回写本地服务台账，形成“服务台账 → 在线复核页 → 回写服务台账”的闭环：
+
+1. **上传页按钮**：服务端复核台账面板点击“导入复核 JSON”，浏览器读取文件并 `POST /api/reviews/import`，状态区显示匹配/变更/未知/无效数量并刷新台账。
+2. **离线脚本**：`python3 apply_review_export.py --service-export service_review_export.json --review-export review_state_demo_sortie.json --out service_review_export.updated.json`；输出保持 `service_review_ledger` 结构，重算 `totals` 并写入 `review_import` 摘要。
+
+规则：只更新已存在的服务条目（按 `track`+`id` 匹配；未提供 track 时仅在 id 唯一时匹配）；未知条目与非法状态/备注/轨道只计数跳过，不中断其他条目；payload 结构非法返回 400 `invalid_review_import`。状态和备注都未变化的条目幂等计为 `unchanged`，不更新时间戳；浏览器导出不含 `note` 时保留服务端原备注，显式传 `note` 时按 ≤200 字校验覆盖。接口要求 `application/json`、请求体 ≤262144 字节，返回 `applied / changed / unchanged / skipped_unknown / skipped_invalid / applied_ids / unknown_ids / invalid_entries / totals`；`/health` 的 endpoints 包含 `review_import`；错误码 415/411/413/400。
+
+实测（ONNX 单轨 3 条台账 `018/0071/036`；给 `svc-0001` 先写备注“人工备注：疑似破损”）：通过网页导入含 `svc-0001 verified`、`svc-0002 flagged`、`svc-9999 flagged` 的浏览器导出文件，页面显示“导入完成：匹配 2 条（变更 2，未知 1，无效 0）”，台账刷新为 `共 3 条 · 待复核 1 · 已复核 1 · 存疑 1`，`svc-0001` 状态为 `verified` 且备注保留；重复导入同一文件 `changed=0`；离线 CLI 合并同一文件得到相同 totals 与 `review_import` 摘要；截图 `docs/service_review_import_screenshot.png`。**边界**：仍无鉴权、多用户、审计日志或并发写协调，仅用于本地演示的状态回写；不会创建新条目，也不修改图片或分数，不是正式工单或现场验收记录。
+
 ## 轨道 A 走廊代理评估（`evaluate_corridor.py`）
 
 在线报告页 `https://1ouxilisi.github.io/powerline/eval/`，原始 JSON `docs/corridor_val_eval.json`。完整 VisDrone val 548 张按文件名分为 `train_seen` 300（旧训练子集，来自同一 val，泄漏对照）、`legacy_val` 100（旧验证/模型选择）与 `clean_holdout` 148（唯一干净留出，主口径）。评估 conf 0.001 / NMS IoU 0.7 / max_det 300 / imgsz 960；AP 由本仓库 `powerline_inspect/corridor_eval.py` 纯 numpy 实现（class-aware 贪心匹配 + 101 点插值）。走廊事件使用合成固定居中竖向带 + GSD 5.0 cm/px、buffer 8.0 m 假设，真值事件由 GT 框以 confidence=1.0 过同一套规则，按 IoU 0.5 匹配。
@@ -249,7 +260,7 @@ python3 build_insulator_robustness_report.py --report docs/cplid_robustness.json
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 86 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 15 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 9 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、复核导入 HTTP 流程与错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 8 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗、复核 JSON 导入合并/幂等/备注保留与离线导出合并；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 90 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 

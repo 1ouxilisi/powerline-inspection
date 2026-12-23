@@ -6,6 +6,7 @@ from pathlib import Path
 
 from powerline_inspect.review_ledger import (
     ReviewLedger,
+    merge_review_state_into_export,
     sanitize_image_name,
 )
 
@@ -128,6 +129,89 @@ class TestReviewLedger(unittest.TestCase):
         self.assertEqual(sanitize_image_name("x" * 200), "x" * 80)
         self.assertNotIn("\x00", sanitize_image_name("a\x00b.jpg"))
 
+
+    def test_apply_review_state_roundtrip_and_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / "ledger.json"
+            ledger = ReviewLedger(store_path=log)
+            ledger.record(sample_result(), image_name="018.jpg")  # svc-0001 insulator
+            corridor_result = dict(sample_result())
+            corridor_result.pop("summary")
+            corridor_result["track"] = "corridor"
+            corridor_result["summary"] = {"total": 1, "counts": {"critical": 1}, "max_level": "critical",
+                                          "top_events": [{"risk_score": 81.2}]}
+            ledger.record(corridor_result, image_name="road.jpg")  # svc-0002 corridor
+            # 先设置一条已有备注，验证浏览器导出（无 note 字段）不会清空它
+            ledger.update("svc-0001", status="pending", note="现场待确认")
+            payload = {"report": "demo_sortie", "items": [
+                {"track": "insulator", "id": "svc-0001", "status": "verified"},
+                {"track": "corridor", "id": "svc-0002", "status": "flagged", "note": "需复拍"},
+                {"track": "corridor", "id": "svc-0001", "status": "verified"},  # track 不匹配 -> 未知
+                {"track": "insulator", "id": "svc-9999", "status": "verified"},  # 未知
+                {"track": "insulator", "id": "svc-0002", "status": "done"},  # 非法状态
+                {"track": "insulator", "id": "svc-0001", "status": "pending", "note": "x" * 201},
+                {"track": "bad", "id": "svc-0001", "status": "verified"},
+                {"track": "insulator", "id": "svc-0001"},  # 缺 status
+                "not-an-object",
+            ]}
+            res = ledger.apply_review_state(payload)
+            self.assertEqual(res["applied"], 2)
+            self.assertEqual(res["changed"], 2)
+            self.assertEqual(res["unchanged"], 0)
+            self.assertEqual(res["skipped_unknown"], 2)
+            self.assertEqual(res["skipped_invalid"], 5)
+            self.assertEqual(res["applied_ids"], ["svc-0001", "svc-0002"])
+            self.assertEqual(res["totals"]["verified"], 1)
+            self.assertEqual(res["totals"]["flagged"], 1)
+            by_id = {x["review_id"]: x for x in ledger.list_items()}
+            self.assertEqual(by_id["svc-0001"]["review_status"], "verified")
+            self.assertEqual(by_id["svc-0001"]["review_note"], "现场待确认")
+            self.assertEqual(by_id["svc-0002"]["review_status"], "flagged")
+            self.assertEqual(by_id["svc-0002"]["review_note"], "需复拍")
+            # 幂等：相同 payload 第二次只有 2 条匹配，changed=0
+            again = ledger.apply_review_state(payload)
+            self.assertEqual((again["applied"], again["changed"], again["unchanged"]), (2, 0, 2))
+            # 持久化恢复：状态与备注仍在
+            reopened = ReviewLedger(store_path=log)
+            self.assertEqual({x["review_id"]: x["review_status"] for x in reopened.list_items()},
+                             {"svc-0001": "verified", "svc-0002": "flagged"})
+            with self.assertRaises(ValueError):
+                ledger.apply_review_state({"report": "demo"})
+            with self.assertRaises(ValueError):
+                ledger.apply_review_state([])
+            self.assertEqual(ledger.apply_review_state({"items": []})["applied"], 0)
+
+    def test_merge_review_state_into_export(self):
+        ledger = ReviewLedger()
+        ledger.record(sample_result(), image_name="018.jpg")
+        ledger.record(sample_result(defects=0, critical=0, conf=None), image_name="0071.jpg")
+        ledger.update("svc-0001", status="pending", note="保留备注")
+        export = ledger.export(weights="fake.onnx")
+        review = {"report": "demo", "items": [
+            {"track": "insulator", "id": "svc-0001", "status": "verified"},
+            {"track": "insulator", "id": "svc-0002", "status": "flagged", "note": "复查"},
+            {"track": "insulator", "id": "svc-9999", "status": "flagged"},
+        ]}
+        merged, summary = merge_review_state_into_export(export, review, now_iso="2026-12-23T09:00:00+00:00")
+        # 原导出对象不被修改
+        self.assertEqual(export["totals"]["verified"], 0)
+        self.assertEqual(export["review_queue"][1]["review_status"], "pending")
+        self.assertEqual(summary["applied"], 2)
+        self.assertEqual(summary["changed"], 2)
+        self.assertEqual(summary["skipped_unknown"], 1)
+        self.assertEqual(merged["report_type"], "service_review_ledger")
+        self.assertEqual(merged["generated_at"], "2026-12-23T09:00:00+00:00")
+        self.assertEqual(merged["totals"]["verified"], 1)
+        self.assertEqual(merged["totals"]["flagged"], 1)
+        self.assertEqual(merged["review_import"]["imported_at"], "2026-12-23T09:00:00+00:00")
+        self.assertEqual(merged["review_import"]["applied"], 2)
+        q = {x["review_id"]: x for x in merged["review_queue"]}
+        self.assertEqual(q["svc-0001"]["review_note"], "保留备注")
+        self.assertEqual(q["svc-0002"]["review_note"], "复查")
+        with self.assertRaises(ValueError):
+            merge_review_state_into_export({"report_type": "other"}, review)
+        with self.assertRaises(ValueError):
+            merge_review_state_into_export({"report_type": "service_review_ledger"}, {"bad": []})
 
 if __name__ == "__main__":
     unittest.main()
