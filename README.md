@@ -2,9 +2,10 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示、不写回）；77 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示、不写回）；轨道 A 走廊代理评估（VisDrone val 548 张泄漏审计：300 训练重叠 / 100 旧验证 / 148 干净留出；clean_holdout PT mAP50 0.2682、事件 F1 0.503，ONNX 0.2726 / 0.505）；82 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
+- **轨道 A 走廊代理评估（防泄漏）**：`evaluate_corridor.py` 在完整 VisDrone val 548 张上重算检测 mAP 与走廊事件指标，并按文件名把 548 张拆成 train_seen 300（旧训练子集，直接从验证集泄漏）、legacy_val 100（旧验证/模型选择）与 clean_holdout 148（唯一干净留出）。主口径 clean_holdout：PT mAP50 0.2682 / mAP50-95 0.1552，工作点 P/R/F1 0.583/0.436/0.499，走廊事件 P/R/F1 0.613/0.426/0.503；ONNX 0.2726/0.1585、事件 0.609/0.431/0.505。548 张全量 mAP50 0.3026（PT）/0.3047（ONNX）因 300 张训练重叠而偏高，只作泄漏对照；合成走廊与 160 px 缓冲区使 clean_holdout 每张图都有 GT 事件，图像级 148/148 不具区分度，详见 `docs/corridor_val_eval.json` 与在线报告 `/powerline/eval/`。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
 
 > 一页纸简介：[`docs/powerline-inspection-one-pager.pdf`](docs/powerline-inspection-one-pager.pdf)（源文件 `docs/one-pager-zh.html`）。
@@ -43,7 +44,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 77 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 82 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 与 `docs/corridor_val_eval.json` 的汇总数字、6 个看板的 56 处本地链接、复核单台账导入/评估入口和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -65,7 +66,7 @@ bash scripts/rebuild_demos.sh
 python3 scripts/check_demo_artifacts.py
 ```
 
-该脚本校验五个演示 JSON 的关键汇总、5 个看板的 53 处本地链接、复核单轨道筛选/多帧/失败样例入口、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
+该脚本校验五个演示 JSON 与 `docs/corridor_val_eval.json` 的关键汇总、6 个看板（含评估页）的 56 处本地链接、复核单台账导入/评估入口、走廊评估泄漏切片计数（548/300/100/148）、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -125,7 +126,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 77/77 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5 + 轨道 A 服务 8 + 服务基准 3 + ONNX 辅助 4） |
+| 单测 | 82/82 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5 + 轨道 A 服务 8 + 服务基准 3 + ONNX 辅助 4 + 走廊评估 5） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -230,6 +231,44 @@ python3 build_failure_gallery.py \
 
 ![已知失败样例](demo/failure_cases/dashboard_screenshot.png)
 
+### 轨道 A 走廊代理评估（VisDrone val 泄漏审计）
+
+轨道 A 之前只有 3 张演示图输出，没有可复现的验证集评估。补上评估时发现旧项目的划分问题：旧训练只用了 300 张公开 VisDrone 图像（`ds/images/train`），这 300 张本身来自完整 VisDrone val 548 张；旧验证 100 张（`ds/images/val`）也来自同一 548 张并参与模型选择。若直接拿完整 548 张报指标，300 张训练图会被当成“泛化”。因此 `evaluate_corridor.py` 按文件名把 548 张拆成 `train_seen` 300 / `legacy_val` 100 / `clean_holdout` 148，只把 **148 张既未训练也未用于旧验证的 clean_holdout** 作为主口径，其余切片只做泄漏对照。
+
+评估协议：10 类 VisDrone 目标；预测阈值 conf 0.001、NMS IoU 0.7、max_det 300、imgsz 960；AP 用本仓库纯 numpy 实现的 class-aware 贪心匹配 + 101 点插值；工作点 conf 0.25 / IoU 0.5。走廊事件使用固定合成居中竖向带 `[[0.38,0.05],[0.62,0.05],[0.60,0.95],[0.40,0.95]]`，假设 GSD 5.0 cm/px、buffer 8.0 m（1920 宽下 160 px）——这是把几何规则链放到整批公开图像上的代理评估，不是真实线路或现场标定。真值事件由 GT 框以 confidence=1.0 送入同一套 `evaluate_detections` 规则得到，再按 class-aware IoU 0.5 与预测事件匹配。
+
+| 切片（图像数） | 模型 | mAP50 | mAP50-95 | 工作点 P / R / F1 | 走廊事件 P / R / F1 | 事件 TP / FP / FN |
+|---|---|---|---|---|---|---|
+| **clean_holdout（148，主口径）** | PT | **0.2682** | **0.1552** | 0.583 / 0.436 / 0.499 | **0.613 / 0.426 / 0.503** | 2878 / 1818 / 3879 |
+| clean_holdout（148，主口径） | ONNX | 0.2726 | 0.1585 | 0.581 / 0.440 / 0.501 | 0.609 / 0.431 / 0.505 | 2913 / 1871 / 3844 |
+| legacy_val（100，旧验证/选型） | PT | 0.2716 | 0.1582 | 0.649 / 0.425 / 0.513 | 0.676 / 0.424 / 0.521 | 2136 / 1025 / 2901 |
+| train_seen（300，旧训练泄漏对照） | PT | 0.3297 | 0.1990 | 0.653 / 0.463 / 0.542 | 0.677 / 0.465 / 0.551 | 6953 / 3309 / 8014 |
+| all_images（548，含 300 训练重叠，仅对照） | PT | 0.3026 | 0.1795 | 0.634 / 0.449 / 0.526 | 0.660 / 0.447 / 0.533 | 11967 / 6152 / 14794 |
+| all_images（548，仅对照） | ONNX | 0.3047 | 0.1818 | 0.628 / 0.454 / 0.527 | 0.652 / 0.452 / 0.534 | 12089 / 6445 / 14672 |
+
+读法与边界：
+
+- **泄漏会让结果明显偏乐观**：PT 的 mAP50 从 train_seen 0.3297（或全量 0.3026）降到 clean_holdout 0.2682，事件 F1 从 0.551 / 0.533 降到 0.503；ONNX 同样从 0.3315 / 0.3047 降到 0.2726。报告只把 148 张留出值当作可用指标。
+- **旧记录差异**：旧项目 `evaluation_v31_metrics.json` 记录 mAP50 0.2992 / mAP50-95 0.1703（权重文件哈希与本仓库一致），与本仓库在 legacy_val 100 上重算的 0.2716 / 0.1582 有差距，在 all_images 548 上重算的 0.3026 / 0.1795 更接近；差距可能来自旧评估时的划分/Ultralytics 验证器细节。本报告以可复跑的 `evaluate_corridor.py` 口径为准，不把旧数字当同一口径。
+- **PT vs ONNX**：clean_holdout 上 ONNX mAP50 高 0.0044、事件 F1 高 0.0022（P −0.0040 / R +0.0052），差距很小但不是数值等价；推理耗时本次 PT 批量 4 为 55.41 s（0.101 s/张），ONNX 逐张 108.05 s（0.197 s/张），批大小与实现不同，不能直接当延迟结论。
+- **图像级指标几乎无区分度**：合成走廊 + 160 px 缓冲区覆盖每张图中央带，clean_holdout 148 张全部有 ≥1 个 GT 事件（无 GT 事件图像 0 张），所以“命中 148/148、清洁图误报 0/0”不说明问题，应看事件级 P/R/F1 与检测 mAP。
+- **每类短板没有变**：clean_holdout AP50 最高是 car 0.7223，随后 pedestrian 0.3497 / motor 0.3486 / bus 0.3322；`bicycle` 0.0325、`awning-tricycle` 0.0686、`tricycle` 0.1972、`van` 0.2037 仍弱。没有用调阈值或换切片掩盖这些类。
+- 评估脚本不加载 Ultralytics 验证器，纯指标函数在 `powerline_inspect/corridor_eval.py` 并由 5 项单测覆盖；结果写入 `docs/corridor_val_eval.json`，静态报告页为 `demo/sortie_report/eval/index.html`（线上 `/powerline/eval/`），可从复核单页头进入。
+
+```bash
+python3 evaluate_corridor.py \
+  --images-dir /path/to/VisDrone_dataset/images/val \
+  --labels-dir /path/to/VisDrone_dataset/labels/val \
+  --train-images-dir /path/to/uav2/ds/images/train \
+  --legacy-val-images-dir /path/to/uav2/ds/images/val \
+  --weights /path/to/uav_y11n_960_v31_best.pt /path/to/uav_y11n_960_v31.onnx \
+  --imgsz 960 --conf 0.001 --operating-conf 0.25 --iou 0.7 --event-iou 0.5 \
+  --out docs/corridor_val_eval.json
+python3 build_corridor_eval_report.py --report docs/corridor_val_eval.json --out-dir demo/sortie_report/eval
+```
+
+![轨道 A 走廊代理评估报告](demo/sortie_report/eval/dashboard_screenshot.png)
+
 ### 实验分支：2×2 重叠切片融合（不作为默认）
 
 针对 `036/055` 小缺陷漏检与 `018` 多框，新增 `inspect_insulator_ensemble.py` 与 `powerline_inspect/ensemble.py`：每张图跑 1 次全图 + 4 次 2×2 重叠切片（candidate conf 0.05），切片 defect 仅在「至少 2 个切片高置信共识（平均支持置信度 ≥ 0.50）」或「全图同位置已有候选」时保留，再按 IoU 0.50 做 NMS 合并。
@@ -330,6 +369,8 @@ powerline-inspection/
 ├── inspect_sequence.py           # 轨道 A：多帧时序聚合（IoU/中心距关联）
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
 ├── build_failure_gallery.py      # CPLID 已知失败样例页（叠加 GT 框）
+├── evaluate_corridor.py          # 轨道 A：VisDrone val 检测 mAP + 走廊事件评估（含训练泄漏审计切片）
+├── build_corridor_eval_report.py # 把 docs/corridor_val_eval.json 生成为自包含评估报告页
 ├── inspect_insulator_ensemble.py # 轨道 B：全图 + 2×2 重叠切片融合巡检（实验分支）
 ├── eval_insulator_ensemble.py    # 轨道 B：完整 val 融合核对 + overlap 敏感性
 ├── serve_insulator.py            # 轨道 B：本地 HTTP 推理服务（上传页 + 单图/ZIP 批量 + 复核台账）
@@ -353,8 +394,10 @@ powerline-inspection/
 │   ├── sequence/                 # 多帧时序聚合输出 + 时间线看板
 │   ├── failure_cases/            # 036/055 漏检、018 多框的 GT 叠加图与页面
 │   └── sortie_report/            # 两轨汇总的统一复核单（HTML + JSON + 截图）
+│       └── eval/                 # 轨道 A 评估报告页 + corridor_val_eval.json + 截图
 ├── powerline_inspect/
 │   ├── rules.py                  # 走廊外部隐患确定性分级规则
+│   ├── corridor_eval.py          # 轨道 A 评估纯函数：标签解析、贪心匹配、101 点 AP、走廊事件匹配
 │   ├── inference.py              # 推理、标注与单图报告（支持复用模型；.onnx 自动走 OnnxYoloModel）
 │   ├── onnx_model.py             # 轻量 YOLO11 ONNX Runtime 封装（letterbox/解码/分类别 NMS）
 │   ├── batch.py                  # 轨道 A 批处理汇总、CSV 与 HTML 看板渲染
@@ -369,7 +412,7 @@ powerline-inspection/
 ├── scripts/
 │   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 77 项单测（无需加载权重）
+├── tests/                        # 82 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制

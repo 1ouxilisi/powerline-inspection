@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>走廊代理评估 · powerline-inspection</title>
+<style>
+  :root { --bg:#0b1017; --panel:#111924; --line:#1e2b3a; --text:#e6edf5; --muted:#8fa1b7;
+    --ok:#30d18b; --warn:#ffa13d; --crit:#ff6b6b; --info:#58c4ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.6; }
+  .wrap { max-width:1240px; margin:0 auto; padding:30px 22px 46px; }
+  .eyebrow { color:var(--warn); letter-spacing:.14em; text-transform:uppercase; font-size:11px; font-weight:700; }
+  h1 { font-size:27px; margin:6px 0 4px; }
+  h2 { font-size:16px; margin:24px 0 10px; }
+  .sub { color:var(--muted); font-size:12px; }
+  .banner { background:rgba(255,161,61,.10); border:1px solid rgba(255,161,61,.35); color:#ffd8a8;
+    padding:10px 13px; border-radius:10px; font-size:12px; margin:14px 0 16px; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card .k { color:var(--muted); font-size:11px; }
+  .card .v { font-size:25px; font-weight:800; margin:2px 0; }
+  .muted { color:var(--muted); font-size:11px; }
+  .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; min-width:720px; font-size:12px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  thead th { color:#b7c7dc; font-size:11px; background:rgba(255,255,255,.02); }
+  tbody th { color:#c9d7e7; font-weight:600; }
+  tr.hl td, tr.hl th { background:rgba(48,209,139,.07); }
+  .num { font-variant-numeric:tabular-nums; }
+  .controls { display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; font-size:12px; }
+  .controls a { color:var(--info); text-decoration:none; }
+  ul.lim { margin:0; padding-left:18px; color:#c2d0e0; font-size:12px; }
+  ul.lim li { margin:4px 0; }
+  footer { color:var(--muted); font-size:11px; margin-top:22px; line-height:1.7; }
+  @media (max-width:760px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Powerline Inspection · Track A Evaluation</div>
+  <h1>轨道 A 走廊代理评估 · VisDrone val</h1>
+  <div class="sub">数据集：VisDrone2019-DET val (local YOLO-format export) · 评估 548 / 548 张 · GT 38759 框 · 生成 2026-12-23T08:02:58+00:00</div>
+
+  <div class="banner"><b>先看口径：</b>VisDrone 是公开航拍交通目标检测数据集，不是电力巡检数据集；这里的“走廊事件”是把交通目标框送入同一套走廊规则（固定合成居中竖向带 + GSD 5.0 cm/px、buffer 8.0 m 假设）得到的代理指标，不代表真实线路、真实缺陷或现场泛化。所有结果仍要求人工复核。</div>
+
+  <div class="cards"><div class='card'><div class='k'>全部评估图像</div><div class='v'>548</div><div class='muted'>完整 VisDrone val 548</div></div><div class='card'><div class='k'>train_seen</div><div class='v'>300</div><div class='muted'>旧训练用过的 300 张（泄漏风险）</div></div><div class='card'><div class='k'>legacy_val</div><div class='v'>100</div><div class='muted'>旧 100 张验证集（参与模型选择）</div></div><div class='card'><div class='k'>clean_holdout</div><div class='v'>148</div><div class='muted'>既未训练也未用于旧验证的干净留出</div></div></div>
+
+  <h2>泄漏审计：为什么只把 clean_holdout 当主指标</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>切片</th><th>图像数</th><th>规则</th></tr></thead>
+    <tbody>
+      <tr><th>train_seen</th><td>300</td><td>文件名出现在旧训练目录 <code>ds/images/train</code>（300 张）——旧训练曾用它们，直接从“验证集”里泄漏出去。</td></tr>
+      <tr><th>legacy_val</th><td>100</td><td>文件名出现在旧验证目录 <code>ds/images/val</code>（100 张），用于旧指标与模型选择，也不是干净留出。</td></tr>
+      <tr class="hl"><th>clean_holdout</th><td>148</td><td><b>既不在旧训练也不在旧验证</b>；本报告将它作为主要泛化口径。</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>主口径（clean_holdout）：uav_y11n_960_v31_best.pt / uav_y11n_960_v31.onnx</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>指标</th><th>PyTorch<br><span class='muted'>uav_y11n_960_v31_best.pt</span></th><th>ONNX<br><span class='muted'>uav_y11n_960_v31.onnx</span></th></tr></thead>
+    <tbody><tr><th>评估图像</th><td>148</td><td>148</td></tr><tr><th>GT 目标框</th><td>9788</td><td>9788</td></tr><tr><th>mAP@0.5</th><td>0.2682</td><td>0.2726</td></tr><tr><th>mAP@0.5:0.95</th><td>0.1552</td><td>0.1585</td></tr><tr><th>工作点 Precision（conf 0.25 / IoU 0.5）</th><td>0.583</td><td>0.581</td></tr><tr><th>工作点 Recall</th><td>0.436</td><td>0.440</td></tr><tr><th>工作点 F1</th><td>0.499</td><td>0.501</td></tr><tr><th>走廊事件 Precision</th><td>0.613</td><td>0.609</td></tr><tr><th>走廊事件 Recall</th><td>0.426</td><td>0.431</td></tr><tr><th>走廊事件 F1</th><td>0.503</td><td>0.505</td></tr><tr><th>事件 TP / FP / FN</th><td>2878 / 1818 / 3879</td><td>2913 / 1871 / 3844</td></tr><tr><th>有 GT 事件的图像数 / 命中图像数</th><td>148 / 148</td><td>148 / 148</td></tr><tr><th>无 GT 事件图像 / 其中被报事件</th><td>0 / 0</td><td>0 / 0</td></tr></tbody>
+  </table></div>
+  <p class="muted">注：合成走廊 + 160 px 缓冲区几乎覆盖每张图中央带，clean_holdout 全部 148 张都有至少 1 个 GT 事件（无 GT 事件图像 0 张），因此“图像级命中 148/148”不具区分度；请以检测 mAP 与事件级 P/R/F1 为准。</p>
+
+  <h2>泄漏对照：同一批权重在不同切片上的差距</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>切片</th><th>PyTorch 图像</th><th>mAP@0.5</th><th>mAP@0.5:0.95</th><th>事件 P / R / F1</th><th>ONNX 图像</th><th>mAP@0.5</th><th>mAP@0.5:0.95</th><th>事件 P / R / F1</th></tr></thead>
+    <tbody><tr><th>全部 548 张（含训练重叠，仅对照）</th><td>548</td><td>0.3026</td><td>0.1795</td><td>0.660 / 0.447 / 0.533</td><td>548</td><td>0.3047</td><td>0.1818</td><td>0.652 / 0.452 / 0.534</td></tr><tr><th>train_seen · 旧训练子集（300）</th><td>300</td><td>0.3297</td><td>0.1990</td><td>0.677 / 0.465 / 0.551</td><td>300</td><td>0.3315</td><td>0.2018</td><td>0.670 / 0.469 / 0.552</td></tr><tr><th>legacy_val · 旧验证集（100）</th><td>100</td><td>0.2716</td><td>0.1582</td><td>0.676 / 0.424 / 0.521</td><td>100</td><td>0.2764</td><td>0.1596</td><td>0.657 / 0.428 / 0.518</td></tr><tr><th>unseen_excluding_train · 未见训练（248）</th><td>248</td><td>0.2684</td><td>0.1558</td><td>0.638 / 0.425 / 0.510</td><td>248</td><td>0.2731</td><td>0.1581</td><td>0.629 / 0.430 / 0.510</td></tr><tr class="hl"><th>clean_holdout · 干净留出（148，主口径）</th><td>148</td><td>0.2682</td><td>0.1552</td><td>0.613 / 0.426 / 0.503</td><td>148</td><td>0.2726</td><td>0.1585</td><td>0.609 / 0.431 / 0.505</td></tr></tbody>
+  </table></div>
+
+  <h2>模型对比（clean_holdout）</h2>
+  <p class='muted'>uav_y11n_960_v31_best.pt → uav_y11n_960_v31.onnx（主切片 clean_holdout）</p><div class='table-wrap'><table><thead><tr><th>指标</th><th>基准</th><th>对比</th><th>差值</th></tr></thead><tbody><tr><th>mAP@0.5</th><td>0.2682</td><td>0.2726</td><td>+0.0044</td></tr><tr><th>mAP@0.5:0.95</th><td>0.1552</td><td>0.1585</td><td>+0.0033</td></tr><tr><th>走廊事件 Precision</th><td>0.6129</td><td>0.6089</td><td>-0.0040</td></tr><tr><th>走廊事件 Recall</th><td>0.4259</td><td>0.4311</td><td>+0.0052</td></tr><tr><th>走廊事件 F1</th><td>0.5026</td><td>0.5048</td><td>+0.0022</td></tr></tbody></table></div>
+
+  <h2>每类明细（clean_holdout）</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>类别</th><th>GT 框数</th><th>PyTorch AP50</th><th>AP50-95</th><th>事件 GT / 预测 / TP</th><th>ONNX AP50</th><th>AP50-95</th><th>事件 GT / 预测 / TP</th></tr></thead>
+    <tbody><tr><th>pedestrian</th><td>2241</td><td>0.350</td><td>0.158</td><td>1337 / 751 / 389</td><td>0.355</td><td>0.159</td><td>1337 / 770 / 397</td></tr><tr><th>people</th><td>1370</td><td>0.217</td><td>0.078</td><td>934 / 404 / 223</td><td>0.224</td><td>0.082</td><td>934 / 406 / 221</td></tr><tr><th>bicycle</th><td>297</td><td>0.033</td><td>0.018</td><td>188 / 7 / 2</td><td>0.039</td><td>0.019</td><td>188 / 8 / 2</td></tr><tr><th>car</th><td>3414</td><td>0.722</td><td>0.492</td><td>2549 / 2655 / 1796</td><td>0.729</td><td>0.497</td><td>2549 / 2686 / 1805</td></tr><tr><th>van</th><td>577</td><td>0.204</td><td>0.151</td><td>449 / 186 / 95</td><td>0.211</td><td>0.157</td><td>449 / 187 / 97</td></tr><tr><th>truck</th><td>226</td><td>0.209</td><td>0.139</td><td>175 / 81 / 40</td><td>0.226</td><td>0.149</td><td>175 / 88 / 43</td></tr><tr><th>tricycle</th><td>265</td><td>0.197</td><td>0.112</td><td>177 / 78 / 38</td><td>0.196</td><td>0.114</td><td>177 / 80 / 37</td></tr><tr><th>awning-tricycle</th><td>130</td><td>0.069</td><td>0.041</td><td>101 / 11 / 5</td><td>0.065</td><td>0.041</td><td>101 / 9 / 5</td></tr><tr><th>bus</th><td>55</td><td>0.332</td><td>0.226</td><td>46 / 36 / 18</td><td>0.331</td><td>0.228</td><td>46 / 37 / 19</td></tr><tr><th>motor</th><td>1213</td><td>0.349</td><td>0.138</td><td>801 / 487 / 272</td><td>0.350</td><td>0.139</td><td>801 / 513 / 287</td></tr></tbody>
+  </table></div>
+  <p class="muted">car 仍是主支撑类；bicycle、awning-tricycle、tricycle、van 等小目标/稀有类 AP 明显偏低，与“航拍小目标 + 类别不均衡”一致，不做拔高。</p>
+
+  <h2>协议与复现</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>项</th><th>值</th></tr></thead>
+    <tbody>
+      <tr><th>评估图像选择</th><td>sorted filename order with stride/offset/limit; default evaluates all images；stride=1、offset=0；图像名 SHA256 <code>1dd2011d6584aea7…</code></td></tr>
+      <tr><th>低阈值 / NMS</th><td>conf 0.001、NMS IoU 0.7、max_det 300、imgsz 960</td></tr>
+      <tr><th>工作点 / 事件匹配</th><td>conf 0.25、工作点 IoU 0.5、事件匹配 IoU 0.5</td></tr>
+      <tr><th>AP 实现</th><td>101-point COCO-style, class-aware greedy matching；逐 IoU 阈值 [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]</td></tr>
+      <tr><th>合成走廊多边形（归一化）</th><td><code>[[0.38, 0.05], [0.62, 0.05], [0.6, 0.95], [0.4, 0.95]]</code> · synthetic fixed central band (not a real powerline corridor)</td></tr>
+      <tr><th>几何与规则</th><td>GSD 5.0 cm/px（假设）、buffer 8.0 m、min_proximity 0.05、critical ≥ 70.0、warn ≥ 40.0</td></tr>
+      <tr><th>GT 事件定义</th><td>target-class GT box with confidence=1.0 through the same evaluate_detections rules</td></tr>
+      <tr><th>本次推理耗时（4 vCPU 主机 CPU，单进程）</th><td>PyTorch：加载 7.91s，推理 55.41s（0.101 s/张）；ONNX：加载 0.14s，推理 108.05s（0.197 s/张）</td></tr>
+      <tr><th>复现命令</th><td><code>python3 evaluate_corridor.py --images-dir &lt;VisDrone_dataset&gt;/images/val --labels-dir &lt;VisDrone_dataset&gt;/labels/val --train-images-dir &lt;uav2&gt;/ds/images/train --legacy-val-images-dir &lt;uav2&gt;/ds/images/val --weights &lt;pt&gt; &lt;onnx&gt; --out docs/corridor_val_eval.json</code>；随后 <code>python3 build_corridor_eval_report.py</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>局限与不声称</h2>
+  <ul class="lim"><li>VisDrone 是公开航拍交通目标检测数据集，不是电力巡检数据集；本评估只验证走廊代理规则与检测链路，不代表现场缺陷或跨域泛化。</li><li>合成走廊为固定居中竖向带，全部图像共用同一归一化多边形与 GSD 5.0 cm/px、buffer 8.0 m 假设，不是任何真实线路的走廊或相机标定。</li><li>完整 VisDrone val 548 张与旧项目 300 张训练子集重叠 300 张，旧验证 100 张也来自其中；因此只把 clean_holdout（148 张）作为主要留出指标，train_seen/legacy_val 仅作泄漏对照。</li><li>clean_holdout 只有 148 张，部分稀有类别样本少，AP 与事件指标存在抽样波动；未做置信区间或多次重采样。</li><li>AP 由本仓库纯 numpy 实现（class-aware 贪心匹配 + 101 点插值），与 Ultralytics 验证器的实现细节可能略有差异；数值只作本仓库口径下的可重复对照。</li><li>延迟为主机 CPU（4 vCPU）上同进程推理，不是边缘设备或端到端服务延迟。</li><li>所有结果仍要求人工复核，不能直接作为生产验收依据。</li></ul>
+
+  <div class="controls">
+    <a href="../index.html">← 返回统一复核单</a>
+    <a href="corridor_val_eval.json" download>下载评估 JSON</a>
+    <a href="https://github.com/1ouxilisi/powerline-inspection">GitHub 仓库 ↗</a>
+  </div>
+  <footer>本页由 <code>build_corridor_eval_report.py</code> 从 <code>docs/corridor_val_eval.json</code> 生成；所有指标可在本地重跑，数据文件不入库。页面无外部脚本/字体/图片。</footer>
+</div>
+</body>
+</html>

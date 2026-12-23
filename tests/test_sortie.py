@@ -117,6 +117,8 @@ class TestSortie(unittest.TestCase):
         self.assertIn("service_review_export.example.json", html)
         self.assertIn("addServiceRow", html)
         self.assertIn("origin", html)
+        self.assertIn('href="eval/index.html"', html)
+        self.assertIn("走廊验证集评估", html)
         self.assertIn('data-track-filter="corridor"', html)
         self.assertIn('data-track-filter="insulator"', html)
         self.assertIn("trackFilter", html)

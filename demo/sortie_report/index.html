@@ -35,6 +35,7 @@
   .queue-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
   .failure-link { color:var(--info); font-size:12px; text-decoration:none; }
   .failure-link:hover { text-decoration:underline; }
+  .head-links { display:flex; gap:12px; flex-wrap:wrap; align-items:baseline; }
   .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }
   table { width:100%; border-collapse:collapse; min-width:980px; }
   th { text-align:left; font-size:11px; letter-spacing:.06em; color:var(--muted);
@@ -84,7 +85,7 @@
   <header>
     <div class="kicker">Powerline Inspection · Unified Review Queue</div>
     <h1>电力巡检复核单 · demo_sortie</h1>
-    <p class="sub">生成时间：2026-12-23T15:50:08 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
+    <p class="sub">生成时间：2026-12-23T16:08:49 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
   </header>
 
   <div class="cards">
@@ -112,7 +113,7 @@
 
   <div class="queue-head">
     <h2 class="section-title">统一复核队列（按分数 / 置信度排序）</h2>
-    <a class="failure-link" href="../failure_cases/index.html">已知失败样例（2 漏检 + 1 多框）↗</a>
+    <div class="head-links"><a class="failure-link" href="eval/index.html">走廊验证集评估（548 张 · 泄漏审计）↗</a><a class="failure-link" href="../failure_cases/index.html">已知失败样例（2 漏检 + 1 多框）↗</a></div>
   </div>
   <div class="review-toolbar">
     <div class="filters">

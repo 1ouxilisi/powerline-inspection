@@ -1,0 +1,2512 @@
+{
+  "report_type": "corridor_val_eval",
+  "generated_at": "2026-12-23T08:02:58+00:00",
+  "dataset": {
+    "name": "VisDrone2019-DET val (local YOLO-format export)",
+    "images_in_dir": 548,
+    "images_evaluated": 548,
+    "stride": 1,
+    "offset": 0,
+    "limit": 0,
+    "selection": "sorted filename order with stride/offset/limit; default evaluates all images",
+    "image_names_sha256": "1dd2011d6584aea7ae415ea17e4ac9b2c798453a1876eab94c7c182ce99ee448",
+    "label_missing": 0,
+    "gt_instances": 38759,
+    "split_counts": {
+      "all_images": 548,
+      "train_seen": 300,
+      "legacy_val": 100,
+      "clean_holdout": 148,
+      "unseen_excluding_train": 248
+    },
+    "split_rules": {
+      "train_seen": "filename appears in --train-images-dir (used in old training subset)",
+      "legacy_val": "filename appears in --legacy-val-images-dir (old 100-image val; used for old metrics/model selection)",
+      "clean_holdout": "neither in train nor legacy val; primary unbiased slice",
+      "unseen_excluding_train": "legacy_val + clean_holdout (not used in training, but legacy_val was used for model selection)"
+    }
+  },
+  "config": {
+    "imgsz": 960,
+    "conf_low": 0.001,
+    "nms_iou": 0.7,
+    "max_det": 300,
+    "operating_conf": 0.25,
+    "operating_iou": 0.5,
+    "event_match_iou": 0.5,
+    "map_iou_thresholds": [
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95
+    ],
+    "ap_interpolation": "101-point COCO-style, class-aware greedy matching"
+  },
+  "corridor_protocol": {
+    "polygon": [
+      [
+        0.38,
+        0.05
+      ],
+      [
+        0.62,
+        0.05
+      ],
+      [
+        0.6,
+        0.95
+      ],
+      [
+        0.4,
+        0.95
+      ]
+    ],
+    "polygon_note": "synthetic fixed central band (not a real powerline corridor)",
+    "gsd_cm_per_px": 5.0,
+    "buffer_m": 8.0,
+    "min_proximity": 0.05,
+    "critical_score": 70.0,
+    "warn_score": 40.0,
+    "gt_event_definition": "target-class GT box with confidence=1.0 through the same evaluate_detections rules",
+    "note": "VisDrone is traffic detection; corridor events are a synthetic geometry proxy, not real powerline defects or field risk."
+  },
+  "models": [
+    {
+      "name": "uav_y11n_960_v31_best.pt",
+      "weights": "uav_y11n_960_v31_best.pt",
+      "backend": "pytorch",
+      "model_load_s": 7.91,
+      "inference_seconds": 55.41,
+      "seconds_per_image": 0.101,
+      "class_names": [
+        "pedestrian",
+        "people",
+        "bicycle",
+        "car",
+        "van",
+        "truck",
+        "tricycle",
+        "awning-tricycle",
+        "bus",
+        "motor"
+      ],
+      "eval_slices": {
+        "all_images": {
+          "images": 548,
+          "gt_instances": 38759,
+          "detection": {
+            "mAP50": 0.3026,
+            "mAP50_95": 0.1795,
+            "map_by_iou": {
+              "0.50": 0.3026,
+              "0.55": 0.2861,
+              "0.60": 0.2651,
+              "0.65": 0.2385,
+              "0.70": 0.2105,
+              "0.75": 0.1785,
+              "0.80": 0.1421,
+              "0.85": 0.1042,
+              "0.90": 0.0522,
+              "0.95": 0.0149
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3584,
+                "ap50_95": 0.162,
+                "gt": 8844,
+                "predictions": 38416
+              },
+              "people": {
+                "ap50": 0.239,
+                "ap50_95": 0.0884,
+                "gt": 5125,
+                "predictions": 15831
+              },
+              "bicycle": {
+                "ap50": 0.0623,
+                "ap50_95": 0.0288,
+                "gt": 1287,
+                "predictions": 5125
+              },
+              "car": {
+                "ap50": 0.7539,
+                "ap50_95": 0.5127,
+                "gt": 14064,
+                "predictions": 61377
+              },
+              "van": {
+                "ap50": 0.2587,
+                "ap50_95": 0.1914,
+                "gt": 1975,
+                "predictions": 2637
+              },
+              "truck": {
+                "ap50": 0.2738,
+                "ap50_95": 0.1903,
+                "gt": 750,
+                "predictions": 4183
+              },
+              "tricycle": {
+                "ap50": 0.1963,
+                "ap50_95": 0.1144,
+                "gt": 1045,
+                "predictions": 4390
+              },
+              "awning-tricycle": {
+                "ap50": 0.0697,
+                "ap50_95": 0.0429,
+                "gt": 532,
+                "predictions": 750
+              },
+              "bus": {
+                "ap50": 0.4366,
+                "ap50_95": 0.3084,
+                "gt": 251,
+                "predictions": 869
+              },
+              "motor": {
+                "ap50": 0.3768,
+                "ap50_95": 0.1555,
+                "gt": 4886,
+                "predictions": 27301
+              }
+            },
+            "gt_instances": 38759,
+            "predictions": 160879
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 17409,
+            "fp": 10066,
+            "fn": 21350,
+            "precision": 0.6336,
+            "recall": 0.4492,
+            "f1": 0.5257,
+            "total_predictions": 27475,
+            "total_gt": 38759,
+            "per_class": {
+              "pedestrian": {
+                "tp": 2786,
+                "fp": 2036,
+                "fn": 6058
+              },
+              "people": {
+                "tp": 1292,
+                "fp": 1382,
+                "fn": 3833
+              },
+              "bicycle": {
+                "tp": 40,
+                "fp": 39,
+                "fn": 1247
+              },
+              "car": {
+                "tp": 10453,
+                "fp": 4368,
+                "fn": 3611
+              },
+              "van": {
+                "tp": 538,
+                "fp": 370,
+                "fn": 1437
+              },
+              "truck": {
+                "tp": 198,
+                "fp": 173,
+                "fn": 552
+              },
+              "tricycle": {
+                "tp": 219,
+                "fp": 275,
+                "fn": 826
+              },
+              "awning-tricycle": {
+                "tp": 23,
+                "fp": 34,
+                "fn": 509
+              },
+              "bus": {
+                "tp": 116,
+                "fp": 70,
+                "fn": 135
+              },
+              "motor": {
+                "tp": 1744,
+                "fp": 1319,
+                "fn": 3142
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 26761,
+            "pred_events": 18119,
+            "tp": 11967,
+            "fp": 6152,
+            "fn": 14794,
+            "precision": 0.6605,
+            "recall": 0.4472,
+            "f1": 0.5333,
+            "gt_level_counts": {
+              "critical": 12789,
+              "warn": 9337,
+              "info": 4635
+            },
+            "pred_level_counts": {
+              "critical": 2404,
+              "warn": 4573,
+              "info": 11142
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 5355,
+                "pred": 2432,
+                "tp": 1447
+              },
+              "people": {
+                "gt": 3437,
+                "pred": 1504,
+                "tp": 858
+              },
+              "bicycle": {
+                "gt": 741,
+                "pred": 24,
+                "tp": 13
+              },
+              "car": {
+                "gt": 10647,
+                "pred": 10794,
+                "tp": 7702
+              },
+              "van": {
+                "gt": 1513,
+                "pred": 644,
+                "tp": 385
+              },
+              "truck": {
+                "gt": 547,
+                "pred": 253,
+                "tp": 142
+              },
+              "tricycle": {
+                "gt": 718,
+                "pred": 338,
+                "tp": 158
+              },
+              "awning-tricycle": {
+                "gt": 382,
+                "pred": 43,
+                "tp": 22
+              },
+              "bus": {
+                "gt": 213,
+                "pred": 150,
+                "tp": 98
+              },
+              "motor": {
+                "gt": 3208,
+                "pred": 1937,
+                "tp": 1142
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 546,
+              "images_with_gt_events_hit": 545,
+              "image_recall": 0.9982,
+              "images_without_gt_events": 2,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "train_seen": {
+          "images": 300,
+          "gt_instances": 21928,
+          "detection": {
+            "mAP50": 0.3297,
+            "mAP50_95": 0.199,
+            "map_by_iou": {
+              "0.50": 0.3297,
+              "0.55": 0.3139,
+              "0.60": 0.2921,
+              "0.65": 0.2651,
+              "0.70": 0.2352,
+              "0.75": 0.2003,
+              "0.80": 0.1595,
+              "0.85": 0.1184,
+              "0.90": 0.0604,
+              "0.95": 0.0155
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.366,
+                "ap50_95": 0.1675,
+                "gt": 4993,
+                "predictions": 20992
+              },
+              "people": {
+                "ap50": 0.2516,
+                "ap50_95": 0.0935,
+                "gt": 2867,
+                "predictions": 8824
+              },
+              "bicycle": {
+                "ap50": 0.094,
+                "ap50_95": 0.0407,
+                "gt": 729,
+                "predictions": 2747
+              },
+              "car": {
+                "ap50": 0.7689,
+                "ap50_95": 0.5225,
+                "gt": 8186,
+                "predictions": 34778
+              },
+              "van": {
+                "ap50": 0.308,
+                "ap50_95": 0.2273,
+                "gt": 1080,
+                "predictions": 1405
+              },
+              "truck": {
+                "ap50": 0.3233,
+                "ap50_95": 0.2334,
+                "gt": 406,
+                "predictions": 2117
+              },
+              "tricycle": {
+                "ap50": 0.2217,
+                "ap50_95": 0.13,
+                "gt": 604,
+                "predictions": 2407
+              },
+              "awning-tricycle": {
+                "ap50": 0.0695,
+                "ap50_95": 0.0476,
+                "gt": 289,
+                "predictions": 381
+              },
+              "bus": {
+                "ap50": 0.5008,
+                "ap50_95": 0.3607,
+                "gt": 151,
+                "predictions": 476
+              },
+              "motor": {
+                "ap50": 0.3938,
+                "ap50_95": 0.1672,
+                "gt": 2623,
+                "predictions": 14483
+              }
+            },
+            "gt_instances": 21928,
+            "predictions": 88610
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 10148,
+            "fp": 5396,
+            "fn": 11780,
+            "precision": 0.6529,
+            "recall": 0.4628,
+            "f1": 0.5416,
+            "total_predictions": 15544,
+            "total_gt": 21928,
+            "per_class": {
+              "pedestrian": {
+                "tp": 1575,
+                "fp": 998,
+                "fn": 3418
+              },
+              "people": {
+                "tp": 766,
+                "fp": 803,
+                "fn": 2101
+              },
+              "bicycle": {
+                "tp": 30,
+                "fp": 19,
+                "fn": 699
+              },
+              "car": {
+                "tp": 6134,
+                "fp": 2444,
+                "fn": 2052
+              },
+              "van": {
+                "tp": 332,
+                "fp": 175,
+                "fn": 748
+              },
+              "truck": {
+                "tp": 123,
+                "fp": 81,
+                "fn": 283
+              },
+              "tricycle": {
+                "tp": 138,
+                "fp": 162,
+                "fn": 466
+              },
+              "awning-tricycle": {
+                "tp": 14,
+                "fp": 23,
+                "fn": 275
+              },
+              "bus": {
+                "tp": 80,
+                "fp": 36,
+                "fn": 71
+              },
+              "motor": {
+                "tp": 956,
+                "fp": 655,
+                "fn": 1667
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 14967,
+            "pred_events": 10262,
+            "tp": 6953,
+            "fp": 3309,
+            "fn": 8014,
+            "precision": 0.6775,
+            "recall": 0.4646,
+            "f1": 0.5512,
+            "gt_level_counts": {
+              "critical": 7184,
+              "warn": 5157,
+              "info": 2626
+            },
+            "pred_level_counts": {
+              "critical": 1377,
+              "warn": 2693,
+              "info": 6192
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 2998,
+                "pred": 1269,
+                "tp": 796
+              },
+              "people": {
+                "gt": 1861,
+                "pred": 839,
+                "tp": 475
+              },
+              "bicycle": {
+                "gt": 411,
+                "pred": 13,
+                "tp": 10
+              },
+              "car": {
+                "gt": 6168,
+                "pred": 6299,
+                "tp": 4545
+              },
+              "van": {
+                "gt": 809,
+                "pred": 347,
+                "tp": 233
+              },
+              "truck": {
+                "gt": 272,
+                "pred": 130,
+                "tp": 80
+              },
+              "tricycle": {
+                "gt": 422,
+                "pred": 203,
+                "tp": 102
+              },
+              "awning-tricycle": {
+                "gt": 201,
+                "pred": 26,
+                "tp": 13
+              },
+              "bus": {
+                "gt": 126,
+                "pred": 93,
+                "tp": 66
+              },
+              "motor": {
+                "gt": 1699,
+                "pred": 1043,
+                "tp": 633
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 300,
+              "images_with_gt_events_hit": 299,
+              "image_recall": 0.9967,
+              "images_without_gt_events": 0,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "legacy_val": {
+          "images": 100,
+          "gt_instances": 7043,
+          "detection": {
+            "mAP50": 0.2716,
+            "mAP50_95": 0.1582,
+            "map_by_iou": {
+              "0.50": 0.2716,
+              "0.55": 0.2553,
+              "0.60": 0.2364,
+              "0.65": 0.2098,
+              "0.70": 0.1807,
+              "0.75": 0.1542,
+              "0.80": 0.1218,
+              "0.85": 0.0853,
+              "0.90": 0.0482,
+              "0.95": 0.0182
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3568,
+                "ap50_95": 0.1552,
+                "gt": 1610,
+                "predictions": 6588
+              },
+              "people": {
+                "ap50": 0.2357,
+                "ap50_95": 0.0919,
+                "gt": 888,
+                "predictions": 2697
+              },
+              "bicycle": {
+                "ap50": 0.0313,
+                "ap50_95": 0.0182,
+                "gt": 261,
+                "predictions": 1069
+              },
+              "car": {
+                "ap50": 0.7479,
+                "ap50_95": 0.5119,
+                "gt": 2464,
+                "predictions": 10649
+              },
+              "van": {
+                "ap50": 0.2026,
+                "ap50_95": 0.1524,
+                "gt": 318,
+                "predictions": 446
+              },
+              "truck": {
+                "ap50": 0.2179,
+                "ap50_95": 0.1359,
+                "gt": 118,
+                "predictions": 673
+              },
+              "tricycle": {
+                "ap50": 0.1313,
+                "ap50_95": 0.082,
+                "gt": 176,
+                "predictions": 852
+              },
+              "awning-tricycle": {
+                "ap50": 0.0854,
+                "ap50_95": 0.044,
+                "gt": 113,
+                "predictions": 132
+              },
+              "bus": {
+                "ap50": 0.3345,
+                "ap50_95": 0.2384,
+                "gt": 45,
+                "predictions": 180
+              },
+              "motor": {
+                "ap50": 0.3729,
+                "ap50_95": 0.1515,
+                "gt": 1050,
+                "predictions": 5818
+              }
+            },
+            "gt_instances": 7043,
+            "predictions": 29104
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 2992,
+            "fp": 1618,
+            "fn": 4051,
+            "precision": 0.649,
+            "recall": 0.4248,
+            "f1": 0.5135,
+            "total_predictions": 4610,
+            "total_gt": 7043,
+            "per_class": {
+              "pedestrian": {
+                "tp": 454,
+                "fp": 260,
+                "fn": 1156
+              },
+              "people": {
+                "tp": 208,
+                "fp": 177,
+                "fn": 680
+              },
+              "bicycle": {
+                "tp": 3,
+                "fp": 7,
+                "fn": 258
+              },
+              "car": {
+                "tp": 1805,
+                "fp": 701,
+                "fn": 659
+              },
+              "van": {
+                "tp": 74,
+                "fp": 68,
+                "fn": 244
+              },
+              "truck": {
+                "tp": 27,
+                "fp": 35,
+                "fn": 91
+              },
+              "tricycle": {
+                "tp": 30,
+                "fp": 58,
+                "fn": 146
+              },
+              "awning-tricycle": {
+                "tp": 4,
+                "fp": 5,
+                "fn": 109
+              },
+              "bus": {
+                "tp": 15,
+                "fp": 11,
+                "fn": 30
+              },
+              "motor": {
+                "tp": 372,
+                "fp": 296,
+                "fn": 678
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 5037,
+            "pred_events": 3161,
+            "tp": 2136,
+            "fp": 1025,
+            "fn": 2901,
+            "precision": 0.6757,
+            "recall": 0.4241,
+            "f1": 0.5211,
+            "gt_level_counts": {
+              "critical": 2395,
+              "warn": 1813,
+              "info": 829
+            },
+            "pred_level_counts": {
+              "critical": 446,
+              "warn": 758,
+              "info": 1957
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 1020,
+                "pred": 412,
+                "tp": 262
+              },
+              "people": {
+                "gt": 642,
+                "pred": 261,
+                "tp": 160
+              },
+              "bicycle": {
+                "gt": 142,
+                "pred": 4,
+                "tp": 1
+              },
+              "car": {
+                "gt": 1930,
+                "pred": 1840,
+                "tp": 1361
+              },
+              "van": {
+                "gt": 255,
+                "pred": 111,
+                "tp": 57
+              },
+              "truck": {
+                "gt": 100,
+                "pred": 42,
+                "tp": 22
+              },
+              "tricycle": {
+                "gt": 119,
+                "pred": 57,
+                "tp": 18
+              },
+              "awning-tricycle": {
+                "gt": 80,
+                "pred": 6,
+                "tp": 4
+              },
+              "bus": {
+                "gt": 41,
+                "pred": 21,
+                "tp": 14
+              },
+              "motor": {
+                "gt": 708,
+                "pred": 407,
+                "tp": 237
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 98,
+              "images_with_gt_events_hit": 98,
+              "image_recall": 1.0,
+              "images_without_gt_events": 2,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "clean_holdout": {
+          "images": 148,
+          "gt_instances": 9788,
+          "detection": {
+            "mAP50": 0.2682,
+            "mAP50_95": 0.1552,
+            "map_by_iou": {
+              "0.50": 0.2682,
+              "0.55": 0.2528,
+              "0.60": 0.2314,
+              "0.65": 0.2055,
+              "0.70": 0.1796,
+              "0.75": 0.1507,
+              "0.80": 0.1205,
+              "0.85": 0.0887,
+              "0.90": 0.0409,
+              "0.95": 0.0135
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3497,
+                "ap50_95": 0.1578,
+                "gt": 2241,
+                "predictions": 10836
+              },
+              "people": {
+                "ap50": 0.2174,
+                "ap50_95": 0.078,
+                "gt": 1370,
+                "predictions": 4310
+              },
+              "bicycle": {
+                "ap50": 0.0325,
+                "ap50_95": 0.0183,
+                "gt": 297,
+                "predictions": 1309
+              },
+              "car": {
+                "ap50": 0.7223,
+                "ap50_95": 0.4925,
+                "gt": 3414,
+                "predictions": 15950
+              },
+              "van": {
+                "ap50": 0.2037,
+                "ap50_95": 0.1507,
+                "gt": 577,
+                "predictions": 786
+              },
+              "truck": {
+                "ap50": 0.2094,
+                "ap50_95": 0.1385,
+                "gt": 226,
+                "predictions": 1393
+              },
+              "tricycle": {
+                "ap50": 0.1972,
+                "ap50_95": 0.1118,
+                "gt": 265,
+                "predictions": 1131
+              },
+              "awning-tricycle": {
+                "ap50": 0.0686,
+                "ap50_95": 0.0408,
+                "gt": 130,
+                "predictions": 237
+              },
+              "bus": {
+                "ap50": 0.3322,
+                "ap50_95": 0.2256,
+                "gt": 55,
+                "predictions": 213
+              },
+              "motor": {
+                "ap50": 0.3486,
+                "ap50_95": 0.1379,
+                "gt": 1213,
+                "predictions": 7000
+              }
+            },
+            "gt_instances": 9788,
+            "predictions": 43165
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 4269,
+            "fp": 3052,
+            "fn": 5519,
+            "precision": 0.5831,
+            "recall": 0.4361,
+            "f1": 0.499,
+            "total_predictions": 7321,
+            "total_gt": 9788,
+            "per_class": {
+              "pedestrian": {
+                "tp": 757,
+                "fp": 778,
+                "fn": 1484
+              },
+              "people": {
+                "tp": 318,
+                "fp": 402,
+                "fn": 1052
+              },
+              "bicycle": {
+                "tp": 7,
+                "fp": 13,
+                "fn": 290
+              },
+              "car": {
+                "tp": 2514,
+                "fp": 1223,
+                "fn": 900
+              },
+              "van": {
+                "tp": 132,
+                "fp": 127,
+                "fn": 445
+              },
+              "truck": {
+                "tp": 48,
+                "fp": 57,
+                "fn": 178
+              },
+              "tricycle": {
+                "tp": 51,
+                "fp": 55,
+                "fn": 214
+              },
+              "awning-tricycle": {
+                "tp": 5,
+                "fp": 6,
+                "fn": 125
+              },
+              "bus": {
+                "tp": 21,
+                "fp": 23,
+                "fn": 34
+              },
+              "motor": {
+                "tp": 416,
+                "fp": 368,
+                "fn": 797
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 6757,
+            "pred_events": 4696,
+            "tp": 2878,
+            "fp": 1818,
+            "fn": 3879,
+            "precision": 0.6129,
+            "recall": 0.4259,
+            "f1": 0.5026,
+            "gt_level_counts": {
+              "critical": 3210,
+              "warn": 2367,
+              "info": 1180
+            },
+            "pred_level_counts": {
+              "critical": 581,
+              "warn": 1122,
+              "info": 2993
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 1337,
+                "pred": 751,
+                "tp": 389
+              },
+              "people": {
+                "gt": 934,
+                "pred": 404,
+                "tp": 223
+              },
+              "bicycle": {
+                "gt": 188,
+                "pred": 7,
+                "tp": 2
+              },
+              "car": {
+                "gt": 2549,
+                "pred": 2655,
+                "tp": 1796
+              },
+              "van": {
+                "gt": 449,
+                "pred": 186,
+                "tp": 95
+              },
+              "truck": {
+                "gt": 175,
+                "pred": 81,
+                "tp": 40
+              },
+              "tricycle": {
+                "gt": 177,
+                "pred": 78,
+                "tp": 38
+              },
+              "awning-tricycle": {
+                "gt": 101,
+                "pred": 11,
+                "tp": 5
+              },
+              "bus": {
+                "gt": 46,
+                "pred": 36,
+                "tp": 18
+              },
+              "motor": {
+                "gt": 801,
+                "pred": 487,
+                "tp": 272
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 148,
+              "images_with_gt_events_hit": 148,
+              "image_recall": 1.0,
+              "images_without_gt_events": 0,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "unseen_excluding_train": {
+          "images": 248,
+          "gt_instances": 16831,
+          "detection": {
+            "mAP50": 0.2684,
+            "mAP50_95": 0.1558,
+            "map_by_iou": {
+              "0.50": 0.2684,
+              "0.55": 0.2526,
+              "0.60": 0.2321,
+              "0.65": 0.2061,
+              "0.70": 0.1799,
+              "0.75": 0.152,
+              "0.80": 0.121,
+              "0.85": 0.0876,
+              "0.90": 0.0436,
+              "0.95": 0.0149
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.349,
+                "ap50_95": 0.155,
+                "gt": 3851,
+                "predictions": 17424
+              },
+              "people": {
+                "ap50": 0.2228,
+                "ap50_95": 0.0823,
+                "gt": 2258,
+                "predictions": 7007
+              },
+              "bicycle": {
+                "ap50": 0.0305,
+                "ap50_95": 0.0173,
+                "gt": 558,
+                "predictions": 2378
+              },
+              "car": {
+                "ap50": 0.7329,
+                "ap50_95": 0.4998,
+                "gt": 5878,
+                "predictions": 26599
+              },
+              "van": {
+                "ap50": 0.2034,
+                "ap50_95": 0.151,
+                "gt": 895,
+                "predictions": 1232
+              },
+              "truck": {
+                "ap50": 0.2106,
+                "ap50_95": 0.1366,
+                "gt": 344,
+                "predictions": 2066
+              },
+              "tricycle": {
+                "ap50": 0.1651,
+                "ap50_95": 0.097,
+                "gt": 441,
+                "predictions": 1983
+              },
+              "awning-tricycle": {
+                "ap50": 0.0709,
+                "ap50_95": 0.0395,
+                "gt": 243,
+                "predictions": 369
+              },
+              "bus": {
+                "ap50": 0.3398,
+                "ap50_95": 0.2365,
+                "gt": 100,
+                "predictions": 393
+              },
+              "motor": {
+                "ap50": 0.3591,
+                "ap50_95": 0.1435,
+                "gt": 2263,
+                "predictions": 12818
+              }
+            },
+            "gt_instances": 16831,
+            "predictions": 72269
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 7261,
+            "fp": 4670,
+            "fn": 9570,
+            "precision": 0.6086,
+            "recall": 0.4314,
+            "f1": 0.5049,
+            "total_predictions": 11931,
+            "total_gt": 16831,
+            "per_class": {
+              "pedestrian": {
+                "tp": 1211,
+                "fp": 1038,
+                "fn": 2640
+              },
+              "people": {
+                "tp": 526,
+                "fp": 579,
+                "fn": 1732
+              },
+              "bicycle": {
+                "tp": 10,
+                "fp": 20,
+                "fn": 548
+              },
+              "car": {
+                "tp": 4319,
+                "fp": 1924,
+                "fn": 1559
+              },
+              "van": {
+                "tp": 206,
+                "fp": 195,
+                "fn": 689
+              },
+              "truck": {
+                "tp": 75,
+                "fp": 92,
+                "fn": 269
+              },
+              "tricycle": {
+                "tp": 81,
+                "fp": 113,
+                "fn": 360
+              },
+              "awning-tricycle": {
+                "tp": 9,
+                "fp": 11,
+                "fn": 234
+              },
+              "bus": {
+                "tp": 36,
+                "fp": 34,
+                "fn": 64
+              },
+              "motor": {
+                "tp": 788,
+                "fp": 664,
+                "fn": 1475
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 11794,
+            "pred_events": 7857,
+            "tp": 5014,
+            "fp": 2843,
+            "fn": 6780,
+            "precision": 0.6382,
+            "recall": 0.4251,
+            "f1": 0.5103,
+            "gt_level_counts": {
+              "critical": 5605,
+              "warn": 4180,
+              "info": 2009
+            },
+            "pred_level_counts": {
+              "critical": 1027,
+              "warn": 1880,
+              "info": 4950
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 2357,
+                "pred": 1163,
+                "tp": 651
+              },
+              "people": {
+                "gt": 1576,
+                "pred": 665,
+                "tp": 383
+              },
+              "bicycle": {
+                "gt": 330,
+                "pred": 11,
+                "tp": 3
+              },
+              "car": {
+                "gt": 4479,
+                "pred": 4495,
+                "tp": 3157
+              },
+              "van": {
+                "gt": 704,
+                "pred": 297,
+                "tp": 152
+              },
+              "truck": {
+                "gt": 275,
+                "pred": 123,
+                "tp": 62
+              },
+              "tricycle": {
+                "gt": 296,
+                "pred": 135,
+                "tp": 56
+              },
+              "awning-tricycle": {
+                "gt": 181,
+                "pred": 17,
+                "tp": 9
+              },
+              "bus": {
+                "gt": 87,
+                "pred": 57,
+                "tp": 32
+              },
+              "motor": {
+                "gt": 1509,
+                "pred": 894,
+                "tp": 509
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 246,
+              "images_with_gt_events_hit": 246,
+              "image_recall": 1.0,
+              "images_without_gt_events": 2,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "uav_y11n_960_v31.onnx",
+      "weights": "uav_y11n_960_v31.onnx",
+      "backend": "onnxruntime",
+      "model_load_s": 0.14,
+      "inference_seconds": 108.05,
+      "seconds_per_image": 0.197,
+      "class_names": [
+        "pedestrian",
+        "people",
+        "bicycle",
+        "car",
+        "van",
+        "truck",
+        "tricycle",
+        "awning-tricycle",
+        "bus",
+        "motor"
+      ],
+      "eval_slices": {
+        "all_images": {
+          "images": 548,
+          "gt_instances": 38759,
+          "detection": {
+            "mAP50": 0.3047,
+            "mAP50_95": 0.1818,
+            "map_by_iou": {
+              "0.50": 0.3047,
+              "0.55": 0.2884,
+              "0.60": 0.2669,
+              "0.65": 0.2419,
+              "0.70": 0.2131,
+              "0.75": 0.1795,
+              "0.80": 0.1478,
+              "0.85": 0.1063,
+              "0.90": 0.0542,
+              "0.95": 0.0151
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3598,
+                "ap50_95": 0.1616,
+                "gt": 8844,
+                "predictions": 38663
+              },
+              "people": {
+                "ap50": 0.2422,
+                "ap50_95": 0.0898,
+                "gt": 5125,
+                "predictions": 15609
+              },
+              "bicycle": {
+                "ap50": 0.0612,
+                "ap50_95": 0.0271,
+                "gt": 1287,
+                "predictions": 5349
+              },
+              "car": {
+                "ap50": 0.7577,
+                "ap50_95": 0.5145,
+                "gt": 14064,
+                "predictions": 60700
+              },
+              "van": {
+                "ap50": 0.2632,
+                "ap50_95": 0.1957,
+                "gt": 1975,
+                "predictions": 2629
+              },
+              "truck": {
+                "ap50": 0.2851,
+                "ap50_95": 0.1965,
+                "gt": 750,
+                "predictions": 3785
+              },
+              "tricycle": {
+                "ap50": 0.1901,
+                "ap50_95": 0.1131,
+                "gt": 1045,
+                "predictions": 4333
+              },
+              "awning-tricycle": {
+                "ap50": 0.071,
+                "ap50_95": 0.0466,
+                "gt": 532,
+                "predictions": 744
+              },
+              "bus": {
+                "ap50": 0.4432,
+                "ap50_95": 0.3178,
+                "gt": 251,
+                "predictions": 824
+              },
+              "motor": {
+                "ap50": 0.3735,
+                "ap50_95": 0.1551,
+                "gt": 4886,
+                "predictions": 27802
+              }
+            },
+            "gt_instances": 38759,
+            "predictions": 160438
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 17604,
+            "fp": 10407,
+            "fn": 21155,
+            "precision": 0.6285,
+            "recall": 0.4542,
+            "f1": 0.5273,
+            "total_predictions": 28011,
+            "total_gt": 38759,
+            "per_class": {
+              "pedestrian": {
+                "tp": 2876,
+                "fp": 2192,
+                "fn": 5968
+              },
+              "people": {
+                "tp": 1288,
+                "fp": 1327,
+                "fn": 3837
+              },
+              "bicycle": {
+                "tp": 41,
+                "fp": 44,
+                "fn": 1246
+              },
+              "car": {
+                "tp": 10517,
+                "fp": 4488,
+                "fn": 3547
+              },
+              "van": {
+                "tp": 554,
+                "fp": 399,
+                "fn": 1421
+              },
+              "truck": {
+                "tp": 206,
+                "fp": 170,
+                "fn": 544
+              },
+              "tricycle": {
+                "tp": 211,
+                "fp": 304,
+                "fn": 834
+              },
+              "awning-tricycle": {
+                "tp": 28,
+                "fp": 33,
+                "fn": 504
+              },
+              "bus": {
+                "tp": 117,
+                "fp": 68,
+                "fn": 134
+              },
+              "motor": {
+                "tp": 1766,
+                "fp": 1382,
+                "fn": 3120
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 26761,
+            "pred_events": 18534,
+            "tp": 12089,
+            "fp": 6445,
+            "fn": 14672,
+            "precision": 0.6523,
+            "recall": 0.4517,
+            "f1": 0.5338,
+            "gt_level_counts": {
+              "critical": 12789,
+              "warn": 9337,
+              "info": 4635
+            },
+            "pred_level_counts": {
+              "critical": 2430,
+              "warn": 4598,
+              "info": 11506
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 5355,
+                "pred": 2552,
+                "tp": 1489
+              },
+              "people": {
+                "gt": 3437,
+                "pred": 1502,
+                "tp": 848
+              },
+              "bicycle": {
+                "gt": 741,
+                "pred": 32,
+                "tp": 15
+              },
+              "car": {
+                "gt": 10647,
+                "pred": 10990,
+                "tp": 7762
+              },
+              "van": {
+                "gt": 1513,
+                "pred": 655,
+                "tp": 388
+              },
+              "truck": {
+                "gt": 547,
+                "pred": 257,
+                "tp": 147
+              },
+              "tricycle": {
+                "gt": 718,
+                "pred": 351,
+                "tp": 156
+              },
+              "awning-tricycle": {
+                "gt": 382,
+                "pred": 47,
+                "tp": 26
+              },
+              "bus": {
+                "gt": 213,
+                "pred": 155,
+                "tp": 100
+              },
+              "motor": {
+                "gt": 3208,
+                "pred": 1993,
+                "tp": 1158
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 546,
+              "images_with_gt_events_hit": 545,
+              "image_recall": 0.9982,
+              "images_without_gt_events": 2,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "train_seen": {
+          "images": 300,
+          "gt_instances": 21928,
+          "detection": {
+            "mAP50": 0.3315,
+            "mAP50_95": 0.2018,
+            "map_by_iou": {
+              "0.50": 0.3315,
+              "0.55": 0.3146,
+              "0.60": 0.2927,
+              "0.65": 0.2675,
+              "0.70": 0.2373,
+              "0.75": 0.2024,
+              "0.80": 0.169,
+              "0.85": 0.124,
+              "0.90": 0.0638,
+              "0.95": 0.0156
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3649,
+                "ap50_95": 0.1666,
+                "gt": 4993,
+                "predictions": 21218
+              },
+              "people": {
+                "ap50": 0.255,
+                "ap50_95": 0.0938,
+                "gt": 2867,
+                "predictions": 8753
+              },
+              "bicycle": {
+                "ap50": 0.0866,
+                "ap50_95": 0.0361,
+                "gt": 729,
+                "predictions": 2861
+              },
+              "car": {
+                "ap50": 0.7727,
+                "ap50_95": 0.523,
+                "gt": 8186,
+                "predictions": 34302
+              },
+              "van": {
+                "ap50": 0.3154,
+                "ap50_95": 0.2354,
+                "gt": 1080,
+                "predictions": 1426
+              },
+              "truck": {
+                "ap50": 0.3347,
+                "ap50_95": 0.2407,
+                "gt": 406,
+                "predictions": 1857
+              },
+              "tricycle": {
+                "ap50": 0.2103,
+                "ap50_95": 0.1252,
+                "gt": 604,
+                "predictions": 2396
+              },
+              "awning-tricycle": {
+                "ap50": 0.07,
+                "ap50_95": 0.0496,
+                "gt": 289,
+                "predictions": 374
+              },
+              "bus": {
+                "ap50": 0.5165,
+                "ap50_95": 0.381,
+                "gt": 151,
+                "predictions": 466
+              },
+              "motor": {
+                "ap50": 0.3888,
+                "ap50_95": 0.1668,
+                "gt": 2623,
+                "predictions": 14820
+              }
+            },
+            "gt_instances": 21928,
+            "predictions": 88473
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 10264,
+            "fp": 5560,
+            "fn": 11664,
+            "precision": 0.6486,
+            "recall": 0.4681,
+            "f1": 0.5438,
+            "total_predictions": 15824,
+            "total_gt": 21928,
+            "per_class": {
+              "pedestrian": {
+                "tp": 1623,
+                "fp": 1106,
+                "fn": 3370
+              },
+              "people": {
+                "tp": 759,
+                "fp": 745,
+                "fn": 2108
+              },
+              "bicycle": {
+                "tp": 30,
+                "fp": 21,
+                "fn": 699
+              },
+              "car": {
+                "tp": 6190,
+                "fp": 2503,
+                "fn": 1996
+              },
+              "van": {
+                "tp": 345,
+                "fp": 198,
+                "fn": 735
+              },
+              "truck": {
+                "tp": 126,
+                "fp": 72,
+                "fn": 280
+              },
+              "tricycle": {
+                "tp": 137,
+                "fp": 175,
+                "fn": 467
+              },
+              "awning-tricycle": {
+                "tp": 17,
+                "fp": 23,
+                "fn": 272
+              },
+              "bus": {
+                "tp": 79,
+                "fp": 36,
+                "fn": 72
+              },
+              "motor": {
+                "tp": 958,
+                "fp": 681,
+                "fn": 1665
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 14967,
+            "pred_events": 10470,
+            "tp": 7020,
+            "fp": 3450,
+            "fn": 7947,
+            "precision": 0.6705,
+            "recall": 0.469,
+            "f1": 0.552,
+            "gt_level_counts": {
+              "critical": 7184,
+              "warn": 5157,
+              "info": 2626
+            },
+            "pred_level_counts": {
+              "critical": 1395,
+              "warn": 2718,
+              "info": 6357
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 2998,
+                "pred": 1356,
+                "tp": 826
+              },
+              "people": {
+                "gt": 1861,
+                "pred": 820,
+                "tp": 463
+              },
+              "bicycle": {
+                "gt": 411,
+                "pred": 17,
+                "tp": 11
+              },
+              "car": {
+                "gt": 6168,
+                "pred": 6404,
+                "tp": 4588
+              },
+              "van": {
+                "gt": 809,
+                "pred": 361,
+                "tp": 238
+              },
+              "truck": {
+                "gt": 272,
+                "pred": 126,
+                "tp": 79
+              },
+              "tricycle": {
+                "gt": 422,
+                "pred": 212,
+                "tp": 104
+              },
+              "awning-tricycle": {
+                "gt": 201,
+                "pred": 29,
+                "tp": 15
+              },
+              "bus": {
+                "gt": 126,
+                "pred": 95,
+                "tp": 67
+              },
+              "motor": {
+                "gt": 1699,
+                "pred": 1050,
+                "tp": 629
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 300,
+              "images_with_gt_events_hit": 299,
+              "image_recall": 0.9967,
+              "images_without_gt_events": 0,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "legacy_val": {
+          "images": 100,
+          "gt_instances": 7043,
+          "detection": {
+            "mAP50": 0.2764,
+            "mAP50_95": 0.1596,
+            "map_by_iou": {
+              "0.50": 0.2764,
+              "0.55": 0.2609,
+              "0.60": 0.2405,
+              "0.65": 0.2117,
+              "0.70": 0.1827,
+              "0.75": 0.154,
+              "0.80": 0.123,
+              "0.85": 0.0839,
+              "0.90": 0.0458,
+              "0.95": 0.0166
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3596,
+                "ap50_95": 0.1544,
+                "gt": 1610,
+                "predictions": 6635
+              },
+              "people": {
+                "ap50": 0.2361,
+                "ap50_95": 0.0929,
+                "gt": 888,
+                "predictions": 2682
+              },
+              "bicycle": {
+                "ap50": 0.0385,
+                "ap50_95": 0.0195,
+                "gt": 261,
+                "predictions": 1121
+              },
+              "car": {
+                "ap50": 0.7506,
+                "ap50_95": 0.5149,
+                "gt": 2464,
+                "predictions": 10566
+              },
+              "van": {
+                "ap50": 0.1955,
+                "ap50_95": 0.1464,
+                "gt": 318,
+                "predictions": 427
+              },
+              "truck": {
+                "ap50": 0.2233,
+                "ap50_95": 0.1411,
+                "gt": 118,
+                "predictions": 672
+              },
+              "tricycle": {
+                "ap50": 0.1401,
+                "ap50_95": 0.0861,
+                "gt": 176,
+                "predictions": 818
+              },
+              "awning-tricycle": {
+                "ap50": 0.1097,
+                "ap50_95": 0.0611,
+                "gt": 113,
+                "predictions": 150
+              },
+              "bus": {
+                "ap50": 0.339,
+                "ap50_95": 0.228,
+                "gt": 45,
+                "predictions": 142
+              },
+              "motor": {
+                "ap50": 0.3711,
+                "ap50_95": 0.1509,
+                "gt": 1050,
+                "predictions": 5820
+              }
+            },
+            "gt_instances": 7043,
+            "predictions": 29033
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 3029,
+            "fp": 1743,
+            "fn": 4014,
+            "precision": 0.6347,
+            "recall": 0.4301,
+            "f1": 0.5127,
+            "total_predictions": 4772,
+            "total_gt": 7043,
+            "per_class": {
+              "pedestrian": {
+                "tp": 467,
+                "fp": 280,
+                "fn": 1143
+              },
+              "people": {
+                "tp": 215,
+                "fp": 197,
+                "fn": 673
+              },
+              "bicycle": {
+                "tp": 5,
+                "fp": 11,
+                "fn": 256
+              },
+              "car": {
+                "tp": 1813,
+                "fp": 743,
+                "fn": 651
+              },
+              "van": {
+                "tp": 73,
+                "fp": 71,
+                "fn": 245
+              },
+              "truck": {
+                "tp": 30,
+                "fp": 36,
+                "fn": 88
+              },
+              "tricycle": {
+                "tp": 27,
+                "fp": 65,
+                "fn": 149
+              },
+              "awning-tricycle": {
+                "tp": 6,
+                "fp": 5,
+                "fn": 107
+              },
+              "bus": {
+                "tp": 16,
+                "fp": 10,
+                "fn": 29
+              },
+              "motor": {
+                "tp": 377,
+                "fp": 325,
+                "fn": 673
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 5037,
+            "pred_events": 3280,
+            "tp": 2156,
+            "fp": 1124,
+            "fn": 2881,
+            "precision": 0.6573,
+            "recall": 0.428,
+            "f1": 0.5185,
+            "gt_level_counts": {
+              "critical": 2395,
+              "warn": 1813,
+              "info": 829
+            },
+            "pred_level_counts": {
+              "critical": 455,
+              "warn": 747,
+              "info": 2078
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 1020,
+                "pred": 426,
+                "tp": 266
+              },
+              "people": {
+                "gt": 642,
+                "pred": 276,
+                "tp": 164
+              },
+              "bicycle": {
+                "gt": 142,
+                "pred": 7,
+                "tp": 2
+              },
+              "car": {
+                "gt": 1930,
+                "pred": 1900,
+                "tp": 1369
+              },
+              "van": {
+                "gt": 255,
+                "pred": 107,
+                "tp": 53
+              },
+              "truck": {
+                "gt": 100,
+                "pred": 43,
+                "tp": 25
+              },
+              "tricycle": {
+                "gt": 119,
+                "pred": 59,
+                "tp": 15
+              },
+              "awning-tricycle": {
+                "gt": 80,
+                "pred": 9,
+                "tp": 6
+              },
+              "bus": {
+                "gt": 41,
+                "pred": 23,
+                "tp": 14
+              },
+              "motor": {
+                "gt": 708,
+                "pred": 430,
+                "tp": 242
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 98,
+              "images_with_gt_events_hit": 98,
+              "image_recall": 1.0,
+              "images_without_gt_events": 2,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "clean_holdout": {
+          "images": 148,
+          "gt_instances": 9788,
+          "detection": {
+            "mAP50": 0.2726,
+            "mAP50_95": 0.1585,
+            "map_by_iou": {
+              "0.50": 0.2726,
+              "0.55": 0.2579,
+              "0.60": 0.2364,
+              "0.65": 0.2129,
+              "0.70": 0.186,
+              "0.75": 0.1531,
+              "0.80": 0.124,
+              "0.85": 0.0855,
+              "0.90": 0.0421,
+              "0.95": 0.0147
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3552,
+                "ap50_95": 0.1587,
+                "gt": 2241,
+                "predictions": 10810
+              },
+              "people": {
+                "ap50": 0.2242,
+                "ap50_95": 0.0823,
+                "gt": 1370,
+                "predictions": 4174
+              },
+              "bicycle": {
+                "ap50": 0.0394,
+                "ap50_95": 0.0192,
+                "gt": 297,
+                "predictions": 1367
+              },
+              "car": {
+                "ap50": 0.7285,
+                "ap50_95": 0.4966,
+                "gt": 3414,
+                "predictions": 15832
+              },
+              "van": {
+                "ap50": 0.2106,
+                "ap50_95": 0.1573,
+                "gt": 577,
+                "predictions": 776
+              },
+              "truck": {
+                "ap50": 0.2263,
+                "ap50_95": 0.1487,
+                "gt": 226,
+                "predictions": 1256
+              },
+              "tricycle": {
+                "ap50": 0.1957,
+                "ap50_95": 0.1137,
+                "gt": 265,
+                "predictions": 1119
+              },
+              "awning-tricycle": {
+                "ap50": 0.0645,
+                "ap50_95": 0.0412,
+                "gt": 130,
+                "predictions": 220
+              },
+              "bus": {
+                "ap50": 0.3311,
+                "ap50_95": 0.2283,
+                "gt": 55,
+                "predictions": 216
+              },
+              "motor": {
+                "ap50": 0.3504,
+                "ap50_95": 0.1392,
+                "gt": 1213,
+                "predictions": 7162
+              }
+            },
+            "gt_instances": 9788,
+            "predictions": 42932
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 4311,
+            "fp": 3104,
+            "fn": 5477,
+            "precision": 0.5814,
+            "recall": 0.4404,
+            "f1": 0.5012,
+            "total_predictions": 7415,
+            "total_gt": 9788,
+            "per_class": {
+              "pedestrian": {
+                "tp": 786,
+                "fp": 806,
+                "fn": 1455
+              },
+              "people": {
+                "tp": 314,
+                "fp": 385,
+                "fn": 1056
+              },
+              "bicycle": {
+                "tp": 6,
+                "fp": 12,
+                "fn": 291
+              },
+              "car": {
+                "tp": 2514,
+                "fp": 1242,
+                "fn": 900
+              },
+              "van": {
+                "tp": 136,
+                "fp": 130,
+                "fn": 441
+              },
+              "truck": {
+                "tp": 50,
+                "fp": 62,
+                "fn": 176
+              },
+              "tricycle": {
+                "tp": 47,
+                "fp": 64,
+                "fn": 218
+              },
+              "awning-tricycle": {
+                "tp": 5,
+                "fp": 5,
+                "fn": 125
+              },
+              "bus": {
+                "tp": 22,
+                "fp": 22,
+                "fn": 33
+              },
+              "motor": {
+                "tp": 431,
+                "fp": 376,
+                "fn": 782
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 6757,
+            "pred_events": 4784,
+            "tp": 2913,
+            "fp": 1871,
+            "fn": 3844,
+            "precision": 0.6089,
+            "recall": 0.4311,
+            "f1": 0.5048,
+            "gt_level_counts": {
+              "critical": 3210,
+              "warn": 2367,
+              "info": 1180
+            },
+            "pred_level_counts": {
+              "critical": 580,
+              "warn": 1133,
+              "info": 3071
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 1337,
+                "pred": 770,
+                "tp": 397
+              },
+              "people": {
+                "gt": 934,
+                "pred": 406,
+                "tp": 221
+              },
+              "bicycle": {
+                "gt": 188,
+                "pred": 8,
+                "tp": 2
+              },
+              "car": {
+                "gt": 2549,
+                "pred": 2686,
+                "tp": 1805
+              },
+              "van": {
+                "gt": 449,
+                "pred": 187,
+                "tp": 97
+              },
+              "truck": {
+                "gt": 175,
+                "pred": 88,
+                "tp": 43
+              },
+              "tricycle": {
+                "gt": 177,
+                "pred": 80,
+                "tp": 37
+              },
+              "awning-tricycle": {
+                "gt": 101,
+                "pred": 9,
+                "tp": 5
+              },
+              "bus": {
+                "gt": 46,
+                "pred": 37,
+                "tp": 19
+              },
+              "motor": {
+                "gt": 801,
+                "pred": 513,
+                "tp": 287
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 148,
+              "images_with_gt_events_hit": 148,
+              "image_recall": 1.0,
+              "images_without_gt_events": 0,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        },
+        "unseen_excluding_train": {
+          "images": 248,
+          "gt_instances": 16831,
+          "detection": {
+            "mAP50": 0.2731,
+            "mAP50_95": 0.1581,
+            "map_by_iou": {
+              "0.50": 0.2731,
+              "0.55": 0.258,
+              "0.60": 0.237,
+              "0.65": 0.2111,
+              "0.70": 0.1831,
+              "0.75": 0.1528,
+              "0.80": 0.1234,
+              "0.85": 0.0844,
+              "0.90": 0.0434,
+              "0.95": 0.0148
+            },
+            "per_class": {
+              "pedestrian": {
+                "ap50": 0.3537,
+                "ap50_95": 0.1555,
+                "gt": 3851,
+                "predictions": 17445
+              },
+              "people": {
+                "ap50": 0.2275,
+                "ap50_95": 0.0853,
+                "gt": 2258,
+                "predictions": 6856
+              },
+              "bicycle": {
+                "ap50": 0.0367,
+                "ap50_95": 0.0185,
+                "gt": 558,
+                "predictions": 2488
+              },
+              "car": {
+                "ap50": 0.7364,
+                "ap50_95": 0.5041,
+                "gt": 5878,
+                "predictions": 26398
+              },
+              "van": {
+                "ap50": 0.2035,
+                "ap50_95": 0.1517,
+                "gt": 895,
+                "predictions": 1203
+              },
+              "truck": {
+                "ap50": 0.2245,
+                "ap50_95": 0.1445,
+                "gt": 344,
+                "predictions": 1928
+              },
+              "tricycle": {
+                "ap50": 0.1685,
+                "ap50_95": 0.1,
+                "gt": 441,
+                "predictions": 1937
+              },
+              "awning-tricycle": {
+                "ap50": 0.0823,
+                "ap50_95": 0.0481,
+                "gt": 243,
+                "predictions": 370
+              },
+              "bus": {
+                "ap50": 0.3387,
+                "ap50_95": 0.2299,
+                "gt": 100,
+                "predictions": 358
+              },
+              "motor": {
+                "ap50": 0.3592,
+                "ap50_95": 0.1437,
+                "gt": 2263,
+                "predictions": 12982
+              }
+            },
+            "gt_instances": 16831,
+            "predictions": 71965
+          },
+          "operating_point": {
+            "conf": 0.25,
+            "iou": 0.5,
+            "tp": 7340,
+            "fp": 4847,
+            "fn": 9491,
+            "precision": 0.6023,
+            "recall": 0.4361,
+            "f1": 0.5059,
+            "total_predictions": 12187,
+            "total_gt": 16831,
+            "per_class": {
+              "pedestrian": {
+                "tp": 1253,
+                "fp": 1086,
+                "fn": 2598
+              },
+              "people": {
+                "tp": 529,
+                "fp": 582,
+                "fn": 1729
+              },
+              "bicycle": {
+                "tp": 11,
+                "fp": 23,
+                "fn": 547
+              },
+              "car": {
+                "tp": 4327,
+                "fp": 1985,
+                "fn": 1551
+              },
+              "van": {
+                "tp": 209,
+                "fp": 201,
+                "fn": 686
+              },
+              "truck": {
+                "tp": 80,
+                "fp": 98,
+                "fn": 264
+              },
+              "tricycle": {
+                "tp": 74,
+                "fp": 129,
+                "fn": 367
+              },
+              "awning-tricycle": {
+                "tp": 11,
+                "fp": 10,
+                "fn": 232
+              },
+              "bus": {
+                "tp": 38,
+                "fp": 32,
+                "fn": 62
+              },
+              "motor": {
+                "tp": 808,
+                "fp": 701,
+                "fn": 1455
+              }
+            }
+          },
+          "corridor_events": {
+            "event_match_iou": 0.5,
+            "gt_events": 11794,
+            "pred_events": 8064,
+            "tp": 5069,
+            "fp": 2995,
+            "fn": 6725,
+            "precision": 0.6286,
+            "recall": 0.4298,
+            "f1": 0.5105,
+            "gt_level_counts": {
+              "critical": 5605,
+              "warn": 4180,
+              "info": 2009
+            },
+            "pred_level_counts": {
+              "critical": 1035,
+              "warn": 1880,
+              "info": 5149
+            },
+            "per_class": {
+              "pedestrian": {
+                "gt": 2357,
+                "pred": 1196,
+                "tp": 663
+              },
+              "people": {
+                "gt": 1576,
+                "pred": 682,
+                "tp": 385
+              },
+              "bicycle": {
+                "gt": 330,
+                "pred": 15,
+                "tp": 4
+              },
+              "car": {
+                "gt": 4479,
+                "pred": 4586,
+                "tp": 3174
+              },
+              "van": {
+                "gt": 704,
+                "pred": 294,
+                "tp": 150
+              },
+              "truck": {
+                "gt": 275,
+                "pred": 131,
+                "tp": 68
+              },
+              "tricycle": {
+                "gt": 296,
+                "pred": 139,
+                "tp": 52
+              },
+              "awning-tricycle": {
+                "gt": 181,
+                "pred": 18,
+                "tp": 11
+              },
+              "bus": {
+                "gt": 87,
+                "pred": 60,
+                "tp": 33
+              },
+              "motor": {
+                "gt": 1509,
+                "pred": 943,
+                "tp": 529
+              }
+            },
+            "image_level": {
+              "images_with_gt_events": 246,
+              "images_with_gt_events_hit": 246,
+              "image_recall": 1.0,
+              "images_without_gt_events": 2,
+              "clean_images_flagged": 0,
+              "clean_image_false_alarm_rate": 0.0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "comparison": {
+    "uav_y11n_960_v31.onnx_minus_uav_y11n_960_v31_best.pt": {
+      "base": "uav_y11n_960_v31_best.pt",
+      "other": "uav_y11n_960_v31.onnx",
+      "clean_holdout": {
+        "mAP50": {
+          "base": 0.2682,
+          "other": 0.2726,
+          "delta": 0.0044
+        },
+        "mAP50_95": {
+          "base": 0.1552,
+          "other": 0.1585,
+          "delta": 0.0033
+        },
+        "event_precision": {
+          "base": 0.6129,
+          "other": 0.6089,
+          "delta": -0.004
+        },
+        "event_recall": {
+          "base": 0.4259,
+          "other": 0.4311,
+          "delta": 0.0052
+        },
+        "event_f1": {
+          "base": 0.5026,
+          "other": 0.5048,
+          "delta": 0.0022
+        }
+      },
+      "legacy_val": {
+        "mAP50": {
+          "base": 0.2716,
+          "other": 0.2764,
+          "delta": 0.0048
+        },
+        "mAP50_95": {
+          "base": 0.1582,
+          "other": 0.1596,
+          "delta": 0.0014
+        },
+        "event_precision": {
+          "base": 0.6757,
+          "other": 0.6573,
+          "delta": -0.0184
+        },
+        "event_recall": {
+          "base": 0.4241,
+          "other": 0.428,
+          "delta": 0.0039
+        },
+        "event_f1": {
+          "base": 0.5211,
+          "other": 0.5185,
+          "delta": -0.0026
+        }
+      },
+      "unseen_excluding_train": {
+        "mAP50": {
+          "base": 0.2684,
+          "other": 0.2731,
+          "delta": 0.0047
+        },
+        "mAP50_95": {
+          "base": 0.1558,
+          "other": 0.1581,
+          "delta": 0.0023
+        },
+        "event_precision": {
+          "base": 0.6382,
+          "other": 0.6286,
+          "delta": -0.0096
+        },
+        "event_recall": {
+          "base": 0.4251,
+          "other": 0.4298,
+          "delta": 0.0047
+        },
+        "event_f1": {
+          "base": 0.5103,
+          "other": 0.5105,
+          "delta": 0.0002
+        }
+      }
+    }
+  },
+  "limitations": [
+    "VisDrone 是公开航拍交通目标检测数据集，不是电力巡检数据集；本评估只验证走廊代理规则与检测链路，不代表现场缺陷或跨域泛化。",
+    "合成走廊为固定居中竖向带，全部图像共用同一归一化多边形与 GSD 5.0 cm/px、buffer 8.0 m 假设，不是任何真实线路的走廊或相机标定。",
+    "完整 VisDrone val 548 张与旧项目 300 张训练子集重叠 300 张，旧验证 100 张也来自其中；因此只把 clean_holdout（148 张）作为主要留出指标，train_seen/legacy_val 仅作泄漏对照。",
+    "clean_holdout 只有 148 张，部分稀有类别样本少，AP 与事件指标存在抽样波动；未做置信区间或多次重采样。",
+    "AP 由本仓库纯 numpy 实现（class-aware 贪心匹配 + 101 点插值），与 Ultralytics 验证器的实现细节可能略有差异；数值只作本仓库口径下的可重复对照。",
+    "延迟为主机 CPU（4 vCPU）上同进程推理，不是边缘设备或端到端服务延迟。",
+    "所有结果仍要求人工复核，不能直接作为生产验收依据。"
+  ],
+  "human_review_required": true
+}

@@ -373,12 +373,16 @@ def render_sortie_html(report: dict[str, Any]) -> str:
             f'<a href="{html.escape(seq.get("report_rel", ""))}">时序 JSON ↗</a>'
         )
     failure = report.get("failure_gallery")
-    failure_link = ""
+    failure_link = (
+        '<div class="head-links">'
+        '<a class="failure-link" href="eval/index.html">走廊验证集评估（548 张 · 泄漏审计）↗</a>'
+    )
     if failure and failure.get("index_rel"):
-        failure_link = (
+        failure_link += (
             f'<a class="failure-link" href="{html.escape(failure["index_rel"])}">'
             '已知失败样例（2 漏检 + 1 多框）↗</a>'
         )
+    failure_link += '</div>'
     rows: list[str] = []
     for idx, item in enumerate(report["review_queue"], start=1):
         item_id = html.escape(str(item["id"]), quote=True)
@@ -440,6 +444,7 @@ def render_sortie_html(report: dict[str, Any]) -> str:
   .queue-head {{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }}
   .failure-link {{ color:var(--info); font-size:12px; text-decoration:none; }}
   .failure-link:hover {{ text-decoration:underline; }}
+  .head-links {{ display:flex; gap:12px; flex-wrap:wrap; align-items:baseline; }}
   .table-wrap {{ background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }}
   table {{ width:100%; border-collapse:collapse; min-width:980px; }}
   th {{ text-align:left; font-size:11px; letter-spacing:.06em; color:var(--muted);

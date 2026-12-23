@@ -225,9 +225,22 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 仓库内 `demo/sortie_report/service_review_export.example.json`（站点 `powerline/service_review_export.example.json`）是真实导出示例：双轨服务 PT 权重下，`POST /api/corridor/inspect_batch` 上传 3 张走廊样例（默认多边形、GSD 5.0、buffer 8.0）得到 85 事件（`svc-0001/0002/0003`），`POST /api/inspect?conf=0.35` 上传 `018.jpg`（2 defect，critical 0.8596 → `svc-0004`）与 `0071.jpg`（0 defect → `svc-0005`）；随后把 `svc-0001` / `svc-0004` 标为 `verified`、`svc-0002` 标为 `flagged` 并写备注后导出。导出汇总：`items 5 / pending 2 / verified 2 / flagged 1 / corridor_items 3 / insulator_items 2 / with_defect 1 / normal 1 / corridor_with_target 3 / critical 4`。Playwright 本地实测该示例：初始 6 行 → 导入后 11 行（5 行 `data-origin="service"`，状态依次为 `svc-0005 pending`、`svc-0004 verified`、`svc-0003 pending`、`svc-0002 flagged`、`svc-0001 verified`），进度 `已复核 2 / 11 · 存疑 1`；轨道 A 筛选可见 6 行；把 `svc-0005` 改为存疑后进度 `已复核 2 / 11 · 存疑 2`；导出 11 项含 5 条 `origin=service` 且保留 `svc-0005` 的最新状态；重复导入 0 新增 / 跳过 5；非法文件报错且行数保持 11。该示例只验证“服务台账导出 → 在线复核页导入/筛选/标记/再导出”链路，不代表真实工单或现场验收。
 
+## 轨道 A 走廊代理评估（`evaluate_corridor.py`）
+
+在线报告页 `https://1ouxilisi.github.io/powerline/eval/`，原始 JSON `docs/corridor_val_eval.json`。完整 VisDrone val 548 张按文件名分为 `train_seen` 300（旧训练子集，来自同一 val，泄漏对照）、`legacy_val` 100（旧验证/模型选择）与 `clean_holdout` 148（唯一干净留出，主口径）。评估 conf 0.001 / NMS IoU 0.7 / max_det 300 / imgsz 960；AP 由本仓库 `powerline_inspect/corridor_eval.py` 纯 numpy 实现（class-aware 贪心匹配 + 101 点插值）。走廊事件使用合成固定居中竖向带 + GSD 5.0 cm/px、buffer 8.0 m 假设，真值事件由 GT 框以 confidence=1.0 过同一套规则，按 IoU 0.5 匹配。
+
+主口径 clean_holdout（148 张，GT 9788 框）：PT mAP50 0.2682 / mAP50-95 0.1552，工作点（conf 0.25 / IoU 0.5）P/R/F1 0.583/0.436/0.499，走廊事件 P/R/F1 0.613/0.426/0.503（TP 2878 / FP 1818 / FN 3879）；ONNX 0.2726 / 0.1585、0.581/0.440/0.501、0.609/0.431/0.505（2913 / 1871 / 3844）。train_seen PT 0.3297 / 0.1990、事件 F1 0.551，all_images PT 0.3026 / 0.1795、事件 F1 0.533——全量数字含 300 张训练重叠，只用于展示泄漏会抬高多少，不作为泛化指标。clean_holdout 148 张全部有 ≥1 个 GT 事件，图像级命中 148/148 不具区分度；合成走廊不是真实线路，结果不代表现场泛化。
+
+```bash
+python3 evaluate_corridor.py --images-dir <VisDrone_dataset>/images/val --labels-dir <VisDrone_dataset>/labels/val \
+  --train-images-dir <uav2>/ds/images/train --legacy-val-images-dir <uav2>/ds/images/val \
+  --weights <uav_y11n_960_v31_best.pt> <uav_y11n_960_v31.onnx> --out docs/corridor_val_eval.json
+python3 build_corridor_eval_report.py --report docs/corridor_val_eval.json --out-dir demo/sortie_report/eval
+```
+
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 77 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）。项目共 82 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 

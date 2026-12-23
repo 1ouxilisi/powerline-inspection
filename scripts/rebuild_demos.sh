@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键重建 4 个演示产物：走廊批处理、绝缘子批处理、多帧时序、统一复核单。
+# 一键重建演示产物：走廊批处理、绝缘子批处理、多帧时序、统一复核单、评估报告页（若 docs/corridor_val_eval.json 存在）。
 # 需要两个本地权重（不入库），可通过环境变量覆盖：
 #   UAV_WEIGHTS         轨道 A YOLO11n VisDrone 权重
 #   CPLID_WEIGHTS       轨道 B CPLID 微调权重
@@ -60,5 +60,12 @@ python3 build_sortie_report.py \
   "${FAILURE_ARGS[@]}" \
   --out-dir "$OUT_ROOT/sortie_report" \
   --name demo_sortie --max-each 4
+
+if [[ -f docs/corridor_val_eval.json ]]; then
+  echo "[5/5] corridor eval report"
+  python3 build_corridor_eval_report.py \
+    --report docs/corridor_val_eval.json \
+    --out-dir "$OUT_ROOT/sortie_report/eval"
+fi
 
 echo "done: $OUT_ROOT"

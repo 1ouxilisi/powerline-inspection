@@ -2,7 +2,7 @@
   "project": "powerline-uav-inspection",
   "report_type": "sortie_review",
   "name": "demo_sortie",
-  "generated_at": "2026-12-23T15:50:08",
+  "generated_at": "2026-12-23T16:08:49",
   "corridor": {
     "source_name": "demo_sortie_3_frames",
     "totals": {

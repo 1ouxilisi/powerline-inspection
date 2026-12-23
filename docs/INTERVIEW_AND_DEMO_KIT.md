@@ -3,6 +3,7 @@
 **用途**：平台投递、远程面试、客户沟通时，用 30 秒到 2 分钟讲清楚 `powerline-inspection`；所有数字都能在仓库或在线复核单里点开核对。
 
 - 在线复核看板：<https://1ouxilisi.github.io/powerline/>
+- 轨道 A 走廊代理评估（548 张泄漏审计）：<https://1ouxilisi.github.io/powerline/eval/>
 - 仓库：<https://github.com/1ouxilisi/powerline-inspection>
 - 一页纸 PDF：`docs/powerline-inspection-one-pager.pdf`
 
@@ -22,6 +23,7 @@ English (optional):
 1. **打开在线复核单**：先指顶部四张卡——3 张走廊图、5 张绝缘子图、6 条 P1 复核项、人工复核“必需”。说明“这不是生产验收，两个演示批次来自不同公开数据集，不是同一次巡检”。
 2. **点轨道 A 看板**：轨道 A 卡片还有“多帧时序看板”入口（3 帧 / 145 事件 → 60 条 track）；3 张图合计 84 个事件（严重 9 / 关注 13 / 提示 62），最高分 `car 81.2`；说明走廊是归一化多边形，GSD=5 cm/px、8 m 是演示假设，未提供 GSD 时距离输出 null。
 3. **点轨道 B 看板**：5 张验证图演示（3 张缺陷候选、2 张正常），最高 defect 置信度 0.88；再翻到 README 的完整 170 张核对：48/50 缺陷图、120 正常图 0 误报，49 个 defect 框 = 48 TP + 1 FP（`018` 图多出 1 个框）。
+3b. **打开评估页**：从复核单页头点“走廊验证集评估（548 张 · 泄漏审计）”。先指 4 张卡：548 张全量、300 张旧训练重叠、100 张旧验证、148 张干净留出；强调旧训练 300 张其实来自完整 val 548 张，所以全量 mAP50 0.3026 不能当泛化。主口径只看 148 张 clean_holdout：PT mAP50 0.2682 / mAP50-95 0.1552、事件 F1 0.503；ONNX 0.2726 / 0.1585、0.505，差距很小但不等价；合成走廊覆盖每张图中央带，图像级 148/148 不具区分度，`bicycle` AP50 仅 0.033。
 4. **回到复核单**：把一条改成“已复核”，右上角进度变成 `已复核 1 / 6`；切“已复核”筛选，再点“轨道 A / 轨道 B”组合筛选（进度旁会显示“显示 X / 6”）；点“导出复核 JSON”。说明筛选只影响显示、导出仍含全部 6 条，状态只存当前浏览器 `localStorage`，不写回服务器。可再点“示例服务台账”下载本地服务导出的 JSON，再点“导入服务台账 JSON”选择它：队列追加 5 条真实服务条目（3 走廊 + 2 绝缘子，含 2 已复核 / 1 存疑 / 2 待复核，备注可见），状态显示 `已复核 2 / 11 · 存疑 1`；重复导入会提示跳过 5 条；导入条目只在浏览器内展示与标记，不上传服务器、不写回服务台账。
 5. **收尾**：打开 `docs/powerline-inspection-one-pager.pdf` 或 README，指出 38 项单测、图像质量前置提示、运行点扫描和限制说明，强调“指标不离开数据边界”。
 
@@ -41,6 +43,9 @@ English (optional):
 **问：GSD 米制距离怎么算，为什么未提供时输出 null？**
 > 提供 `gsd_cm_per_px` 时，缓冲区像素 = `buffer_m × 100 / gsd_cm_per_px`；目标在走廊外时，用边界距离减去半个短边再换算 `edge_distance_m`。没有 GSD 时只用图像宽度比例的归一化代理，`edge_distance_m` 输出 `null`，不伪造米制距离。
 
+**问：VisDrone 全量 548 张 mAP50 0.30 能直接写进简历吗？**
+> 不能这样写。我们发现旧训练用的 300 张其实来自完整 VisDrone val 548 张，旧验证 100 张也来自其中，直接报全量 0.3026 是把训练图算进了验证。按文件名拆开后，真正既没训练也没用于旧验证的 clean_holdout 只有 148 张：PT mAP50 0.2682 / mAP50-95 0.1552，合成走廊代理事件 P/R/F1 0.613/0.426/0.503；ONNX 0.2726 / 0.1585、0.609/0.431/0.505。而且这是固定合成走廊 + GSD 5.0/buffer 8.0 m 假设下的代理评估，不是现场指标，我在报告首页和简历口径都只写 148 张留出值并注明代理。
+
 **问：统一复核单把两条轨道混在一起排序，分数能直接比吗？**
 > 不能。队列只是按两条轨道各自的 0–100 输出做展示排序，方便演示统一入口；页面脚注和 README 都明确写了，两条轨道模型与数据集不同，分值不代表可比的现场风险。实际落地应该按轨道分别设阈值和 SLA。
 
@@ -48,7 +53,7 @@ English (optional):
 > 有 `inspect_sequence.py`：把相邻帧同类事件按 IoU 与中心距贪心关联成 track，输出时间线看板；演示用同一张公开样例图平移裁剪成 3 帧，逐帧 145 个事件合并为 60 条 track（47 条跨帧持续）。这只验证关联与去重逻辑，不是真实飞行视频跟踪精度。
 
 **问：这个项目里哪部分最能代表工程能力？**
-> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出（可导入服务台账 `service_review_ledger` JSON，按 `track:id` 去重并保留原备注，不上传） → 本地 HTTP 服务（单轨绝缘子上传页 + ZIP 批量；双轨入口另含轨道 A 走廊页面/接口；共享单进程复核台账，支持 JSON 落盘与导出）→ 77 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
+> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出（可导入服务台账 `service_review_ledger` JSON，按 `track:id` 去重并保留原备注，不上传） → 本地 HTTP 服务（单轨绝缘子上传页 + ZIP 批量；双轨入口另含轨道 A 走廊页面/接口；共享单进程复核台账，支持 JSON 落盘与导出）→ 82 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
 
 **问：有失败样例吗？漏检和误报在哪？**
 > 有，在在线复核单右上角“已知失败样例（2 漏检 + 1 多框）”。完整 170 张验证集里漏检 `036`、`055`（真值有 1 个 defect，模型 0 个），`018` 真值 1 个框但模型出了 2 个候选（0.86 critical + 0.39 warn，记 1 个 FP）；页面叠了青色 GT 框。我们没为了这 2 张漏检去调默认阈值掩盖问题。后续确实做了 2×2 重叠切片融合实验：同一 170 张验证集、overlap=0.30 时做到 50/50、0 FP，但 overlap 扫 0.20–0.40 时 `036`/`055` 的检出会在 0 和 1 之间翻转，说明小缺陷检出对切片几何很脆弱；又因为配置是在同一验证集上选的、没有独立测试集，所以融合只作为实验分支，不替换默认基线和失败样例页，详见 `docs/cplid_ensemble_val.json`。
@@ -70,10 +75,10 @@ English (optional):
 ## 4. 可直接复用的短文案
 
 **中文私信/邮件一句版**
-> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单（可导入本地服务台账导出）、在线可点击复核和 77 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
+> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单（可导入本地服务台账导出）、在线可点击复核和 82 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
 
 **English one-liner**
-> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 77 unit tests: https://1ouxilisi.github.io/powerline/
+> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 82 unit tests: https://1ouxilisi.github.io/powerline/
 
 ---
 

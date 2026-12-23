@@ -65,7 +65,7 @@ def main() -> None:
     links = 0
     for page in ["demo/batch/index.html", "demo/insulator_batch/index.html",
                  "demo/sequence/index.html", "demo/sortie_report/index.html",
-                 "demo/failure_cases/index.html"]:
+                 "demo/failure_cases/index.html", "demo/sortie_report/eval/index.html"]:
         p = ROOT / page
         assert p.is_file(), f"missing {page}"
         links += check_html_links(p)
@@ -74,9 +74,27 @@ def main() -> None:
                    'id="export-review"', "</script>", "多帧时序：3 帧 / 145 事件",
                    'href="../failure_cases/index.html"', 'id="import-service"',
                    'id="import-service-file"', 'service_review_export.example.json',
-                   'service_review_ledger']:
+                   'service_review_ledger', 'href="eval/index.html"']:
         assert needle in sortie_html, f"sortie html missing {needle!r}"
     assert not re.search(r'src="(?:https?:)?//', sortie_html), "sortie page should not hotlink images"
+
+    cve = load("docs/corridor_val_eval.json")
+    assert cve["report_type"] == "corridor_val_eval"
+    assert cve["dataset"]["images_evaluated"] == 548
+    assert cve["dataset"]["split_counts"]["train_seen"] == 300
+    assert cve["dataset"]["split_counts"]["legacy_val"] == 100
+    assert cve["dataset"]["split_counts"]["clean_holdout"] == 148
+    assert len(cve["models"]) == 2
+    for m in cve["models"]:
+        clean = m["eval_slices"]["clean_holdout"]
+        assert clean["images"] == 148
+        assert clean["detection"]["mAP50"] > 0
+        assert clean["corridor_events"]["tp"] > 0
+        assert clean["operating_point"]["precision"] > 0
+    eval_html = (ROOT / "demo/sortie_report/eval/index.html").read_text(encoding="utf-8")
+    for needle in ["clean_holdout", "泄漏审计", "train_seen", "走廊事件 F1", "bicycle", "corridor_val_eval.json"]:
+        assert needle in eval_html, f"corridor eval html missing {needle!r}"
+    assert not re.search(r'src="(?:https?:)?//', eval_html), "corridor eval page should not hotlink resources"
 
     bench = load("docs/cplid_onnx_bench.json")
     assert bench["input"] == "1x3x640x640"
@@ -133,7 +151,7 @@ def main() -> None:
     assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
     assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]
     assert [x["gt_defect_boxes"] for x in fail["items"]] == [1, 1, 1]
-    print(f"demo artifacts OK: 5 dashboards, {links} local links, totals match, one-pager 1 page")
+    print(f"demo artifacts OK: 6 dashboards, {links} local links, totals match, one-pager 1 page")
 
 
 if __name__ == "__main__":
