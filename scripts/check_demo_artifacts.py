@@ -38,11 +38,17 @@ def check_html_links(html_path: Path) -> int:
 
 
 def main() -> None:
-    check_totals("demo/batch/batch_report.json",
-                 {"images": 3, "events": 84, "critical": 9, "warn": 13, "info": 62})
-    check_totals("demo/insulator_batch/insulator_batch_report.json",
-                 {"images": 5, "with_defect": 3, "with_critical": 3, "defects": 3,
-                  "critical": 3, "warn": 0, "insulators": 5})
+    batch = check_totals("demo/batch/batch_report.json",
+                         {"images": 3, "events": 84, "critical": 9, "warn": 13, "info": 62})
+    ins_batch = check_totals("demo/insulator_batch/insulator_batch_report.json",
+                             {"images": 5, "with_defect": 3, "with_critical": 3, "defects": 3,
+                              "critical": 3, "warn": 0, "insulators": 5})
+    for name, data in [("batch", batch), ("insulator_batch", ins_batch)]:
+        assert data.get("quality_warning_images") == 0, f"{name} unexpected quality warnings"
+        for item in data["items"]:
+            q = item.get("quality") or {}
+            assert q.get("status") == "ok" and q.get("advisory_only") is True, \
+                f"{name} item missing quality precheck: {item.get('id')}"
     seq = check_totals("demo/sequence/sequence_report.json",
                        {"frames": 3, "frames_with_critical": 3, "events": 145, "tracks": 60,
                         "persistent_tracks": 47, "critical_tracks": 9, "merged_events": 85})

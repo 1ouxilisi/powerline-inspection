@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；32 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；38 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -23,6 +23,7 @@
 - **绝缘子缺陷（轨道 B）**：`prepare_cplid.py` → `train_cplid.py` → `eval_cplid.py` → `inspect_insulator.py`，支持单图与批量目录，输出 `insulator`/`defect` 框、分级报告、逐图标注与 HTML 看板
 - **多帧时序聚合**：`inspect_sequence.py` 把相邻帧同类事件按 IoU / 中心距贪心关联成 track，输出 `sequence_report.json` 与时间线看板（演示序列由同一张样例图平移裁剪，仅验证聚合/去重逻辑）
 - **统一复核单**：把轨道 A 与轨道 B 的批处理 JSON 汇总为同一 HTML 复核队列（按分数/置信度展示排序，显式标注不同数据源与人工复核要求）
+- **图像质量前置检查**：单图与批处理在推理前计算分辨率、拉普拉斯清晰度与曝光统计，在逐图报告写 `image_quality`、批量看板标出质量提示；阈值是工程初值，仅提示人工优先查看，不拦截流程
 - 附带真实样例的端到端演示与单元测试
 
 ## 快速开始
@@ -41,7 +42,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 32 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 38 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -123,7 +124,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 32/32 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4） |
+| 单测 | 38/38 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -136,7 +137,7 @@ python3 inspect_insulator_batch.py \
 | frame_03999 | 2 / 3 / 25 | `car` 80.1 |
 | 合计（84 事件） | **9 / 13 / 62** | 3 张图均含 critical 事件 |
 
-批处理产物见 `demo/batch/`；看板截图 `demo/batch/dashboard_screenshot.png`。排序规则：最高等级 → critical 数量 → 最高分。
+批处理产物见 `demo/batch/`；看板截图 `demo/batch/dashboard_screenshot.png`。排序规则：最高等级 → critical 数量 → 最高分。逐图报告新增 `image_quality`（分辨率/清晰度/曝光指标与提示），演示 3 张均无质量告警。
 
 ![批处理巡检看板](demo/batch/dashboard_screenshot.png)
 
@@ -298,7 +299,7 @@ powerline-inspection/
 ├── scripts/
 │   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 32 项单测（无需加载权重）
+├── tests/                        # 38 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制

@@ -13,6 +13,7 @@ import cv2
 
 from powerline_inspect.inference import load_model, predict_with_model
 from powerline_inspect.insulator import evaluate_defect_detections
+from powerline_inspect.quality import assess_image_quality
 
 
 def annotate_insulator(image_path: str, report: dict[str, Any]) -> Any:
@@ -72,6 +73,7 @@ def main() -> int:
         "image": str(args.image),
         "image_size": [w, h],
         "model": meta,
+        "image_quality": assess_image_quality(img),
         "summary": ev["summary"],
         "defect_events": ev["defect_events"],
         "insulator_events": ev["insulator_events"],

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .quality import quality_label
+
 LEVEL_RANK = {"none": 0, "info": 1, "warn": 2, "critical": 3}
 LEVEL_LABEL = {"critical": "严重", "warn": "关注", "info": "提示", "none": "无"}
 
@@ -55,6 +57,10 @@ def build_insulator_batch_report(
         "name": name,
         "generated_at": generated_at,
         "totals": totals,
+        "quality_warning_images": sum(
+            1 for item in ordered
+            if (item.get("quality") or {}).get("status") == "warn"
+        ),
         "items": ordered,
         "human_review_required": True,
         "scope_note": (
@@ -95,6 +101,14 @@ def _badge(level: str) -> str:
     return f'<span class="badge b-{html.escape(level)}">{html.escape(label)}</span>'
 
 
+def _quality_badge(item: dict[str, Any]) -> str:
+    codes = (item.get("quality") or {}).get("warning_codes") or []
+    if not codes:
+        return ""
+    text = "质量：" + " / ".join(quality_label(c) for c in codes)
+    return f'<br><span class="qbadge">{html.escape(text)}</span>'
+
+
 def render_dashboard_html(report: dict[str, Any]) -> str:
     t = report["totals"]
     title = f"绝缘子缺陷巡检批处理 · {report.get('name', 'demo')}"
@@ -111,7 +125,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
             f'<td class="thumb-cell"><img class="thumb" loading="lazy" '
             f'src="{html.escape(item["annotated_rel"])}" alt="{html.escape(item["id"])} 标注图"></td>'
             f'<td><span class="mono">{html.escape(item["id"])}</span><br>'
-            f'<span class="muted">{html.escape(item.get("image", ""))}</span></td>'
+            f'<span class="muted">{html.escape(item.get("image", ""))}</span>{_quality_badge(item)}</td>'
             f'<td>{_badge(s.get("max_level", "none"))}</td>'
             f'<td><span class="num n-crit">{s.get("critical_count", 0)}</span>'
             f'<span class="sep">/</span><span class="num n-warn">{s.get("warn_count", 0)}</span>'
@@ -161,6 +175,8 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
   .mono {{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; color:#cfe8ee; }}
   .muted {{ color:var(--muted); font-size:11px; }}
   .badge {{ display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; }}
+  .qbadge {{ display:inline-block; margin-top:4px; padding:2px 7px; border-radius:6px; font-size:10px;
+    color:#ffd28a; background:rgba(255,161,61,.12); border:1px solid rgba(255,161,61,.35); }}
   .b-critical {{ background:rgba(255,91,91,.16); color:var(--crit); border:1px solid rgba(255,91,91,.45); }}
   .b-warn {{ background:rgba(255,161,61,.16); color:var(--warn); border:1px solid rgba(255,161,61,.45); }}
   .b-info {{ background:rgba(88,196,255,.14); color:var(--info); border:1px solid rgba(88,196,255,.4); }}
@@ -184,7 +200,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
   </header>
 
   <div class="cards">
-    <div class="card"><span class="label">巡检图像</span><span class="value">{t["images"]}</span><span class="hint">批量运行，权重只加载一次</span></div>
+    <div class="card"><span class="label">巡检图像</span><span class="value">{t["images"]}</span><span class="hint">权重只加载一次 · 质量提示 {report.get("quality_warning_images", 0)} 张</span></div>
     <div class="card"><span class="label">含缺陷候选图像</span><span class="value" style="color:var(--crit)">{t["with_defect"]}</span><span class="hint">其中严重 {t["with_critical"]} 张</span></div>
     <div class="card"><span class="label">严重 / 关注缺陷</span><span class="value" style="color:var(--crit)">{t["critical"]} / {t["warn"]}</span><span class="hint">按置信度分级</span></div>
     <div class="card"><span class="label">绝缘子串</span><span class="value" style="color:var(--info)">{t["insulators"]}</span><span class="hint">正常候选，仅作定位</span></div>
@@ -203,7 +219,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
       </tbody>
     </table>
   </div>
-  <footer>图例：红框 defect（严重 ≥0.50 / 关注 0.35–0.49）· 绿框 insulator。CPLID 验证集只有 170 张且缺陷含合成图像，本页仅用于演示与复核分流。</footer>
+  <footer>图例：红框 defect（严重 ≥0.50 / 关注 0.35–0.49）· 绿框 insulator。CPLID 验证集只有 170 张且缺陷含合成图像，本页仅用于演示与复核分流。质量提示来自分辨率/清晰度/曝光规则，仅提示人工优先查看，不拦截流程。</footer>
 </div>
 </body>
 </html>

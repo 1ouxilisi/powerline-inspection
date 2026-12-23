@@ -1,7 +1,7 @@
 {
   "project": "powerline-uav-inspection",
   "task": "绝缘子缺陷检测（CPLID 公开数据集微调 YOLO11n）",
-  "generated_at": "2026-12-23T13:57:33",
+  "generated_at": "2026-12-23T14:12:04",
   "image": "036.jpg",
   "image_size": [
     1152,
@@ -17,6 +17,28 @@
       "0": "insulator",
       "1": "defect"
     }
+  },
+  "image_quality": {
+    "status": "ok",
+    "warnings": [],
+    "warning_codes": [],
+    "metrics": {
+      "width": 1152,
+      "height": 864,
+      "laplacian_var": 255.71,
+      "mean_luma": 136.32,
+      "dark_fraction": 0.0,
+      "bright_fraction": 0.0
+    },
+    "thresholds": {
+      "min_side": 480,
+      "blur_threshold": 50.0,
+      "dark_mean": 35.0,
+      "bright_mean": 220.0,
+      "bad_fraction": 0.75
+    },
+    "advisory_only": true,
+    "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
   },
   "summary": {
     "defect_count": 0,

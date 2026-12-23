@@ -29,6 +29,7 @@ class TestInsulatorBatch(unittest.TestCase):
                 "id": "normal_0071",
                 "image": "0071.jpg",
                 "summary": summary(0, 0, 0, 1, "none", None),
+                "quality": {"status": "warn", "warning_codes": ["low_resolution"]},
                 "annotated_rel": "items/0071_annotated.jpg",
                 "report_rel": "items/0071_report.json",
             },
@@ -66,6 +67,8 @@ class TestInsulatorBatch(unittest.TestCase):
         self.assertIn('src="items/123_annotated.jpg"', html)
         self.assertIn('href="items/123_report.json"', html)
         self.assertIn("0.88", html)
+        self.assertIn("质量：低分辨率", html)
+        self.assertEqual(report["quality_warning_images"], 1)
 
     def test_write_outputs(self):
         report = build_insulator_batch_report("b", self.make_items(), "2026-12-23T12:00:00")

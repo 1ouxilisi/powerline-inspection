@@ -2,7 +2,7 @@
   "project": "powerline-uav-inspection",
   "report_type": "sequence",
   "name": "demo_pan_3_frames",
-  "generated_at": "2026-12-23T13:12:45",
+  "generated_at": "2026-12-23T14:11:25",
   "totals": {
     "frames": 3,
     "frames_with_critical": 3,

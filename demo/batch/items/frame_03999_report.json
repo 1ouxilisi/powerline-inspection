@@ -1,7 +1,7 @@
 {
   "project": "powerline-uav-inspection",
   "task": "电力线路走廊外部隐患巡检（航拍目标检测代理任务）",
-  "generated_at": "2026-12-23T11:44:59",
+  "generated_at": "2026-12-23T14:10:51",
   "image": "sample_road_c.jpg",
   "image_size": [
     1920,
@@ -55,6 +55,28 @@
       "8": "bus",
       "9": "motor"
     }
+  },
+  "image_quality": {
+    "status": "ok",
+    "warnings": [],
+    "warning_codes": [],
+    "metrics": {
+      "width": 1920,
+      "height": 1080,
+      "laplacian_var": 1491.81,
+      "mean_luma": 150.51,
+      "dark_fraction": 0.0002,
+      "bright_fraction": 0.0312
+    },
+    "thresholds": {
+      "min_side": 480,
+      "blur_threshold": 50.0,
+      "dark_mean": 35.0,
+      "bright_mean": 220.0,
+      "bad_fraction": 0.75
+    },
+    "advisory_only": true,
+    "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
   },
   "summary": {
     "total": 30,

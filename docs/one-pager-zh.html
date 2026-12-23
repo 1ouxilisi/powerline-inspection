@@ -61,7 +61,7 @@
       <h3>走廊外部隐患代理</h3>
       <ul>
         <li><b>方法：</b>YOLO11n / VisDrone 航拍检测器 + 确定性风险规则；<span class="num">score = 100 × 类别权重 × 置信度 × 走廊邻近度</span>，输出 critical / warn / info。</li>
-        <li><b>工程：</b>单图、逐图走廊批处理、多帧时序聚合（IoU/中心距关联 track）、可选 GSD 米制缓冲（未提供时输出 null）、CSV/JSON/HTML 看板。</li>
+        <li><b>工程：</b>单图、逐图走廊批处理（批量前做分辨率/模糊/曝光质量提示）、多帧时序聚合（IoU/中心距关联 track）、可选 GSD 米制缓冲（未提供时输出 null）、CSV/JSON/HTML 看板。</li>
         <li><b>实测：</b>3 张公开样例批处理共 <span class="num">84 个事件（严重 9 / 关注 13 / 提示 62）</span>；最高分 <span class="num">car 81.2</span>；CPU 推理，结果可复跑。</li>
       </ul>
       <div class="boundary">边界：VisDrone 车辆/行人/非机动车仅作走廊外部隐患代理，不检测电力设备本体缺陷；GSD 与 8 m 缓冲区为演示假设值。</div>
@@ -96,7 +96,7 @@
       <div class="kicker">EVIDENCE &amp; REPRODUCIBILITY</div>
       <h2>可核验证据</h2>
       <ul>
-        <li><b>代码与文档：</b>32 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描 JSON、170 张验证集批量核对 JSON、ONNX 主机 CPU 基准 JSON 均在仓库中。</li>
+        <li><b>代码与文档：</b>38 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描 JSON、170 张验证集批量核对 JSON、ONNX 主机 CPU 基准 JSON 均在仓库中。</li>
         <li><b>在线复核看板：</b>统一队列 + 两条轨道子看板，可点击查看标注图；支持浏览器本地标记与导出复核 JSON（不写回服务器）；可从复核单进入 3 个已知失败样例（036/055 漏检、018 多框，叠加 GT 框）。</li>
         <li><b>复现口径：</b>权重与完整数据集不入库，仅保留 8 张演示标注图（5 张批量演示 + 3 张失败样例）；训练、评测、批量巡检和复核单生成脚本全部可执行。</li>
       </ul>

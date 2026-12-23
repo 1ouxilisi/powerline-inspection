@@ -38,6 +38,8 @@
   .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; color:#cfe0f6; }
   .muted { color:var(--muted); font-size:11px; }
   .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; }
+  .qbadge { display:inline-block; margin-top:4px; padding:2px 7px; border-radius:6px; font-size:10px;
+    color:#ffd28a; background:rgba(255,161,61,.12); border:1px solid rgba(255,161,61,.35); }
   .b-critical { background:rgba(255,91,91,.16); color:var(--crit); border:1px solid rgba(255,91,91,.45); }
   .b-warn { background:rgba(255,161,61,.16); color:var(--warn); border:1px solid rgba(255,161,61,.45); }
   .b-info { background:rgba(88,196,255,.14); color:var(--info); border:1px solid rgba(88,196,255,.4); }
@@ -58,11 +60,11 @@
   <header>
     <div class="kicker">Powerline Corridor Inspection · Batch Report</div>
     <h1>电力走廊巡检批处理 · demo_sortie_3_frames</h1>
-    <p class="sub">生成时间：2026-12-23T11:44:59 · 规则：class_weight × confidence × proximity · 走廊模式：metric_gsd · 所有结果需人工复核</p>
+    <p class="sub">生成时间：2026-12-23T14:10:51 · 规则：class_weight × confidence × proximity · 走廊模式：metric_gsd · 所有结果需人工复核</p>
   </header>
 
   <div class="cards">
-    <div class="card"><span class="label">巡检图片</span><span class="value">3</span><span class="hint">含严重风险 3 张</span></div>
+    <div class="card"><span class="label">巡检图片</span><span class="value">3</span><span class="hint">严重风险 3 张 · 质量提示 0 张</span></div>
     <div class="card"><span class="label">命中事件</span><span class="value">84</span><span class="hint">已过滤走廊缓冲区外目标</span></div>
     <div class="card"><span class="label">严重 / 关注</span><span class="value" style="color:var(--crit)">9 / 13</span><span class="hint">优先复核严重事件</span></div>
     <div class="card"><span class="label">提示</span><span class="value" style="color:var(--info)">62</span><span class="hint">分数 &lt; 40</span></div>
@@ -83,7 +85,7 @@
       </tbody>
     </table>
   </div>
-  <footer>图例：红框 critical（≥70）· 橙框 warn（40–69.9）· 蓝框 info（&lt;40）· 黄色多边形为演示走廊范围。风险分为归一化像素代理，不是地理米制距离。</footer>
+  <footer>图例：红框 critical（≥70）· 橙框 warn（40–69.9）· 蓝框 info（&lt;40）· 黄色多边形为演示走廊范围。风险分为归一化像素代理，不是地理米制距离。质量提示来自分辨率/清晰度/曝光规则，仅提示人工优先查看，不拦截流程。</footer>
 </div>
 </body>
 </html>

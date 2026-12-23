@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .quality import quality_label
+
 LEVEL_RANK = {"none": 0, "info": 1, "warn": 2, "critical": 3}
 LEVEL_LABEL = {"critical": "严重", "warn": "关注", "info": "提示", "none": "无"}
 
@@ -50,6 +52,10 @@ def build_batch_report(manifest_name: str, items: list[dict[str, Any]],
         "generated_at": generated_at,
         "totals": totals,
         "images_with_critical": images_with_critical,
+        "quality_warning_images": sum(
+            1 for item in ordered
+            if (item.get("quality") or {}).get("status") == "warn"
+        ),
         "corridor_modes": modes,
         "items": ordered,
         "human_review_required": True,
@@ -99,6 +105,14 @@ def _badge(level: str) -> str:
     return f'<span class="badge b-{html.escape(level)}">{html.escape(label)}</span>'
 
 
+def _quality_badge(item: dict[str, Any]) -> str:
+    codes = (item.get("quality") or {}).get("warning_codes") or []
+    if not codes:
+        return ""
+    text = "质量：" + " / ".join(quality_label(c) for c in codes)
+    return f'<br><span class="qbadge">{html.escape(text)}</span>'
+
+
 def render_dashboard_html(report: dict[str, Any]) -> str:
     """生成深色巡检看板；图片用相对路径，需与 items/ 同目录打开。"""
     t = report["totals"]
@@ -120,7 +134,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
             f'src="{html.escape(item["annotated_rel"])}" alt="{html.escape(item["id"])} 标注图"></td>'
             f'<td><span class="mono">{html.escape(item["id"])}</span><br>'
             f'<span class="muted">{html.escape(ctx.get("line_id", "—"))} / '
-            f'{html.escape(ctx.get("tower_span", "—"))}</span></td>'
+            f'{html.escape(ctx.get("tower_span", "—"))}</span>{_quality_badge(item)}</td>'
             f'<td>{_badge(s.get("max_level", "none"))}</td>'
             f'<td><span class="num n-crit">{c.get("critical", 0)}</span>'
             f'<span class="sep">/</span><span class="num n-warn">{c.get("warn", 0)}</span>'
@@ -172,6 +186,8 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
   .mono {{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; color:#cfe0f6; }}
   .muted {{ color:var(--muted); font-size:11px; }}
   .badge {{ display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; }}
+  .qbadge {{ display:inline-block; margin-top:4px; padding:2px 7px; border-radius:6px; font-size:10px;
+    color:#ffd28a; background:rgba(255,161,61,.12); border:1px solid rgba(255,161,61,.35); }}
   .b-critical {{ background:rgba(255,91,91,.16); color:var(--crit); border:1px solid rgba(255,91,91,.45); }}
   .b-warn {{ background:rgba(255,161,61,.16); color:var(--warn); border:1px solid rgba(255,161,61,.45); }}
   .b-info {{ background:rgba(88,196,255,.14); color:var(--info); border:1px solid rgba(88,196,255,.4); }}
@@ -196,7 +212,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
   </header>
 
   <div class="cards">
-    <div class="card"><span class="label">巡检图片</span><span class="value">{t["images"]}</span><span class="hint">含严重风险 {report["images_with_critical"]} 张</span></div>
+    <div class="card"><span class="label">巡检图片</span><span class="value">{t["images"]}</span><span class="hint">严重风险 {report["images_with_critical"]} 张 · 质量提示 {report.get("quality_warning_images", 0)} 张</span></div>
     <div class="card"><span class="label">命中事件</span><span class="value">{t["events"]}</span><span class="hint">已过滤走廊缓冲区外目标</span></div>
     <div class="card"><span class="label">严重 / 关注</span><span class="value" style="color:var(--crit)">{t["critical"]} / {t["warn"]}</span><span class="hint">优先复核严重事件</span></div>
     <div class="card"><span class="label">提示</span><span class="value" style="color:var(--info)">{t["info"]}</span><span class="hint">分数 &lt; 40</span></div>
@@ -215,7 +231,7 @@ def render_dashboard_html(report: dict[str, Any]) -> str:
       </tbody>
     </table>
   </div>
-  <footer>图例：红框 critical（≥70）· 橙框 warn（40–69.9）· 蓝框 info（&lt;40）· 黄色多边形为演示走廊范围。风险分为归一化像素代理，不是地理米制距离。</footer>
+  <footer>图例：红框 critical（≥70）· 橙框 warn（40–69.9）· 蓝框 info（&lt;40）· 黄色多边形为演示走廊范围。风险分为归一化像素代理，不是地理米制距离。质量提示来自分辨率/清晰度/曝光规则，仅提示人工优先查看，不拦截流程。</footer>
 </div>
 </body>
 </html>

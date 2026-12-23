@@ -151,6 +151,7 @@ def main() -> int:
             "image_size": report["image_size"],
             "corridor": report["corridor"],
             "summary": report["summary"],
+            "quality": report["image_quality"],
             "annotated_rel": ann_rel,
             "report_rel": rep_rel,
         })

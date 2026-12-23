@@ -10,7 +10,7 @@
 
 - 输入：单张航拍 RGB 图像；归一化走廊多边形 JSON；YOLO11n 权重；可选 `gsd_cm_per_px` 与 `buffer_m`（提供后启用米制缓冲区）。
 - 输出：`*_annotated.jpg`（走廊叠加 + 分级框）；`*_report.json`（模型元数据、summary、corridor 模式、逐事件 bbox/score/reason/edge_distance_m）。未提供 GSD 时 `edge_distance_m` 为 `null`，不伪造米制距离。
-- 批处理：一次加载权重处理多张图，输出 `batch_report.json`、`batch_summary.csv`、`index.html` 看板；排序按最高等级 → critical 数 → 最高分。
+- 批处理：一次加载权重处理多张图，输出 `batch_report.json`、`batch_summary.csv`、`index.html` 看板；排序按最高等级 → critical 数 → 最高分。推理前做分辨率/清晰度/曝光规则检查，结果写入 `image_quality` 与看板提示，仅提示人工复核，不自动拦截。
 - 事件分级：`critical` / `warn` / `info`；报告强制 `human_review_required=true`。
 
 ## 底座评测（旧 UAV 项目，VisDrone 子集）
@@ -42,6 +42,6 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（32 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序与统一复核单）。
+- 单测：`python3 -m unittest discover -s tests -v`（38 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单与图像质量前置检查）。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。

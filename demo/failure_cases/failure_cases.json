@@ -1,7 +1,7 @@
 {
   "project": "powerline-uav-inspection",
   "report_type": "failure_gallery",
-  "generated_at": "2026-12-23T14:03:03",
+  "generated_at": "2026-12-23T14:12:31",
   "model": {
     "weights": "cplid_y11n_640.onnx",
     "imgsz": 640,

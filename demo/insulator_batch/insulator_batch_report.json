@@ -2,7 +2,7 @@
   "project": "powerline-uav-inspection",
   "report_type": "insulator_batch",
   "name": "cplid_demo_5_images",
-  "generated_at": "2026-12-23T12:54:20",
+  "generated_at": "2026-12-23T14:11:07",
   "totals": {
     "images": 5,
     "with_defect": 3,
@@ -12,6 +12,7 @@
     "warn": 0,
     "insulators": 5
   },
+  "quality_warning_images": 0,
   "items": [
     {
       "id": "123",
@@ -29,6 +30,28 @@
         "max_level": "critical",
         "min_conf": 0.35,
         "critical_conf": 0.5
+      },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1152,
+          "height": 864,
+          "laplacian_var": 94.15,
+          "mean_luma": 147.84,
+          "dark_fraction": 0.0,
+          "bright_fraction": 0.0013
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
       },
       "annotated_rel": "items/123_annotated.jpg",
       "report_rel": "items/123_report.json"
@@ -50,6 +73,28 @@
         "min_conf": 0.35,
         "critical_conf": 0.5
       },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1152,
+          "height": 864,
+          "laplacian_var": 125.88,
+          "mean_luma": 153.44,
+          "dark_fraction": 0.0,
+          "bright_fraction": 0.0003
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
+      },
       "annotated_rel": "items/010_annotated.jpg",
       "report_rel": "items/010_report.json"
     },
@@ -69,6 +114,28 @@
         "max_level": "critical",
         "min_conf": 0.35,
         "critical_conf": 0.5
+      },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1152,
+          "height": 864,
+          "laplacian_var": 472.04,
+          "mean_luma": 134.22,
+          "dark_fraction": 0.0,
+          "bright_fraction": 0.0
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
       },
       "annotated_rel": "items/000_annotated.jpg",
       "report_rel": "items/000_report.json"
@@ -90,6 +157,28 @@
         "min_conf": 0.35,
         "critical_conf": 0.5
       },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1152,
+          "height": 864,
+          "laplacian_var": 395.12,
+          "mean_luma": 118.84,
+          "dark_fraction": 0.0,
+          "bright_fraction": 0.0
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
+      },
       "annotated_rel": "items/0071_annotated.jpg",
       "report_rel": "items/0071_report.json"
     },
@@ -109,6 +198,28 @@
         "max_level": "none",
         "min_conf": 0.35,
         "critical_conf": 0.5
+      },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1152,
+          "height": 864,
+          "laplacian_var": 326.58,
+          "mean_luma": 139.94,
+          "dark_fraction": 0.0,
+          "bright_fraction": 0.0
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
       },
       "annotated_rel": "items/0094_annotated.jpg",
       "report_rel": "items/0094_report.json"

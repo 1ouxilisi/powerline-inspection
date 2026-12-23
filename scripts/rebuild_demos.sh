@@ -49,10 +49,15 @@ python3 inspect_sequence.py \
   --imgsz 960
 
 echo "[4/4] unified sortie review"
+FAILURE_ARGS=()
+if [[ -f "$OUT_ROOT/failure_cases/index.html" ]]; then
+  FAILURE_ARGS=(--failure-gallery "$OUT_ROOT/failure_cases/index.html")
+fi
 python3 build_sortie_report.py \
   --corridor-report "$OUT_ROOT/batch/batch_report.json" \
   --insulator-report "$OUT_ROOT/insulator_batch/insulator_batch_report.json" \
   --sequence-report "$OUT_ROOT/sequence/sequence_report.json" \
+  "${FAILURE_ARGS[@]}" \
   --out-dir "$OUT_ROOT/sortie_report" \
   --name demo_sortie --max-each 4
 

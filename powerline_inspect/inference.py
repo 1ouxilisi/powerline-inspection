@@ -6,6 +6,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from .quality import assess_image_quality
 from .rules import evaluate_detections, summarize_events
 
 LEVEL_COLORS = {
@@ -191,6 +192,7 @@ def run_inspection(
             ),
         },
         "model": meta,
+        "image_quality": assess_image_quality(img),
         "summary": summary,
         "events": events,
         "human_review_required": True,

@@ -14,6 +14,7 @@ import cv2
 from inspect_insulator import annotate_insulator
 from powerline_inspect.inference import load_model, predict_with_model
 from powerline_inspect.insulator import evaluate_defect_detections
+from powerline_inspect.quality import assess_image_quality
 from powerline_inspect.insulator_batch import (
     build_insulator_batch_report,
     write_insulator_batch_outputs,
@@ -87,6 +88,7 @@ def main() -> int:
             "image": image_path.name,
             "image_size": [w, h],
             "model": meta,
+            "image_quality": assess_image_quality(img),
             "summary": ev["summary"],
             "defect_events": ev["defect_events"],
             "insulator_events": ev["insulator_events"],
@@ -101,6 +103,7 @@ def main() -> int:
             "image": image_path.name,
             "image_size": [w, h],
             "summary": ev["summary"],
+            "quality": report["image_quality"],
             "annotated_rel": annotated_path.relative_to(out_dir).as_posix(),
             "report_rel": report_path.relative_to(out_dir).as_posix(),
         })

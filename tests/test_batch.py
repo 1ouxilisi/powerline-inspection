@@ -28,6 +28,7 @@ class TestBatch(unittest.TestCase):
                 "image": "a.jpg",
                 "context": {"line_id": "L-01", "tower_span": "001-002"},
                 "summary": summary(2, 0, 1, 1, "warn", "car", 55.0),
+                "quality": {"status": "warn", "warning_codes": ["blur"]},
                 "annotated_rel": "items/a_annotated.jpg",
                 "report_rel": "items/a_report.json",
             },
@@ -65,6 +66,8 @@ class TestBatch(unittest.TestCase):
         self.assertNotIn("img_<low>&", html)
         self.assertIn('src="items/b_annotated.jpg"', html)
         self.assertIn('href="items/b_report.json"', html)
+        self.assertIn("质量：疑似模糊", html)
+        self.assertEqual(report["quality_warning_images"], 1)
 
     def test_write_outputs(self):
         report = build_batch_report("m", self.make_items(), "2026-12-23T12:00:00")

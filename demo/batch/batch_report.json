@@ -2,7 +2,7 @@
   "project": "powerline-uav-inspection",
   "report_type": "batch",
   "manifest": "demo_sortie_3_frames",
-  "generated_at": "2026-12-23T11:44:59",
+  "generated_at": "2026-12-23T14:10:51",
   "totals": {
     "images": 3,
     "events": 84,
@@ -11,6 +11,7 @@
     "info": 62
   },
   "images_with_critical": 3,
+  "quality_warning_images": 0,
   "corridor_modes": [
     "metric_gsd"
   ],
@@ -181,6 +182,28 @@
           }
         ]
       },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1920,
+          "height": 1080,
+          "laplacian_var": 2001.48,
+          "mean_luma": 125.77,
+          "dark_fraction": 0.0071,
+          "bright_fraction": 0.0015
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
+      },
       "annotated_rel": "items/frame_02999_annotated.jpg",
       "report_rel": "items/frame_02999_report.json"
     },
@@ -342,6 +365,28 @@
           }
         ]
       },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1920,
+          "height": 1080,
+          "laplacian_var": 1576.86,
+          "mean_luma": 121.99,
+          "dark_fraction": 0.0038,
+          "bright_fraction": 0.0024
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
+      },
       "annotated_rel": "items/frame_03499_annotated.jpg",
       "report_rel": "items/frame_03499_report.json"
     },
@@ -502,6 +547,28 @@
             "reason": "目标位于走廊缓冲区近端"
           }
         ]
+      },
+      "quality": {
+        "status": "ok",
+        "warnings": [],
+        "warning_codes": [],
+        "metrics": {
+          "width": 1920,
+          "height": 1080,
+          "laplacian_var": 1491.81,
+          "mean_luma": 150.51,
+          "dark_fraction": 0.0002,
+          "bright_fraction": 0.0312
+        },
+        "thresholds": {
+          "min_side": 480,
+          "blur_threshold": 50.0,
+          "dark_mean": 35.0,
+          "bright_mean": 220.0,
+          "bad_fraction": 0.75
+        },
+        "advisory_only": true,
+        "scope_note": "规则性前置质量提示，阈值未按现场数据校准，不替代人工复核。"
       },
       "annotated_rel": "items/frame_03999_annotated.jpg",
       "report_rel": "items/frame_03999_report.json"
