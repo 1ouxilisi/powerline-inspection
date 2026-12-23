@@ -1,0 +1,74 @@
+{
+  "project": "powerline-uav-inspection",
+  "track": "B_insulator",
+  "onnx": "cplid_y11n_640.onnx",
+  "onnx_size_mb": 10.13,
+  "input": "1x3x640x640",
+  "preprocess": "PIL RGB letterbox 640 + /255 + CHW",
+  "postprocess": "conf=0.35, class-agnostic NMS IoU=0.45",
+  "onnxruntime": "1.32.0",
+  "host": {
+    "cpu": "AMD EPYC 9Y24 96-Core Processor",
+    "logical_cpus": 4,
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35"
+  },
+  "benchmark": {
+    "threads_1": {
+      "threads": 1,
+      "runs": 30,
+      "warmup": 5,
+      "mean_ms": 80.75,
+      "median_ms": 80.8,
+      "p95_ms": 82.53,
+      "min_ms": 79.19,
+      "fps_batch1": 12.4
+    },
+    "threads_4": {
+      "threads": 4,
+      "runs": 30,
+      "warmup": 5,
+      "mean_ms": 59.53,
+      "median_ms": 59.11,
+      "p95_ms": 64.68,
+      "min_ms": 56.18,
+      "fps_batch1": 16.8
+    }
+  },
+  "sanity": {
+    "000": {
+      "insulator": 1,
+      "defect": 1,
+      "max_defect_conf": 0.6469
+    },
+    "010": {
+      "insulator": 1,
+      "defect": 1,
+      "max_defect_conf": 0.8184
+    },
+    "018": {
+      "insulator": 1,
+      "defect": 1,
+      "max_defect_conf": 0.8521
+    },
+    "0071": {
+      "insulator": 1,
+      "defect": 0,
+      "max_defect_conf": null
+    },
+    "0094": {
+      "insulator": 1,
+      "defect": 0,
+      "max_defect_conf": null
+    },
+    "123": {
+      "insulator": 1,
+      "defect": 1,
+      "max_defect_conf": 0.9101
+    }
+  },
+  "notes": [
+    "主机 CPU 单张批量 1 延迟，不代表 Jetson/瑞芯微等真实边缘设备或现场吞吐。",
+    "延时不等于端到端巡检延迟；未计入图像解码、存储、告警上报。",
+    "仅演示 CPLID 公开数据集模型，现场泛化仍需跨域复核集验证。"
+  ]
+}

@@ -1,6 +1,6 @@
 # 电力线路无人机巡检 · 走廊隐患 + 绝缘子缺陷（MVP v0.2）
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板；两轨结果可汇总为统一复核单；32 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单；32 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -135,7 +135,25 @@ python3 inspect_insulator_batch.py \
 
 完整 CPLID 验证集 170 张的批量核对记录在 `docs/cplid_val_batch.json`：48/50 张缺陷图被标记、120 张正常图 0 张被标记；批处理共给出 49 个 defect 框（48 个 TP + 1 个 FP，来自图像 `018` 在 1 个真实缺陷框之外多出的候选框）。图像级结果与 `eval_cplid.py` 的运行点一致。
 
-### 统一复核单（两轨汇总演示）
+#### ONNX 导出与主机 CPU 延迟基准（轨道 B）
+
+`export_cplid_onnx.py` 把 CPLID 权重导出为静态 `1×3×640×640` ONNX（opset 12，约 10.1 MB，权重文件不入库）；`benchmark_cplid_onnx.py` 用 `onnxruntime` 在主机 CPU 上测单张推理延迟（PIL RGB letterbox + conf 0.35 + NMS）。结果写入 `docs/cplid_onnx_bench.json`：
+
+| 配置 | 线程 | 均值 | 中位数 | P95 | 单张吞吐 |
+|---|---|---|---|---|---|
+| 4 vCPU 主机（AMD EPYC 9Y24） | 1 | 80.75 ms | 80.80 ms | 82.53 ms | 12.4 FPS |
+| 4 vCPU 主机（AMD EPYC 9Y24） | 4 | **59.53 ms** | 59.11 ms | 64.68 ms | 16.8 FPS |
+
+- 输入尺寸 640，warmup 5 次、计时 30 次，batch=1；ONNX Runtime 1.32.0，ONNX 10.13 MB。
+- 样例核对（6 张验证图）检测图级结果与 PyTorch 推理一致：`000/010/018/123` 各 1 个 defect 候选，`0071/0094` 无 defect 候选；静态 640×640 letterbox 与 PyTorch 默认矩形 letterbox 的置信度有小数级差异，评估指标仍以 `docs/cplid_metrics.json` 为准。
+- **边界**：这是主机 CPU 延迟，不是 Jetson/瑞芯微等真实边缘设备实测，也未计入解码、存储、告警上报等端到端开销。
+
+```bash
+python3 export_cplid_onnx.py --weights <CPLID_BEST_PT> --out <ONNX_OUT>
+python3 benchmark_cplid_onnx.py --onnx <ONNX_OUT> --images <VAL_IMAGES_DIR>
+```
+
+## 统一复核单（两轨汇总演示）
 
 `build_sortie_report.py` 不重新推理，只把两条轨道的 `batch_report.json` / `insulator_batch_report.json`（以及可选的 `sequence_report.json`）汇总成一份 HTML 复核单：顶部是两轨统计与多帧时序入口，下面是统一的 P1 复核队列（当前演示为 3 个走廊严重帧 + 3 个绝缘子缺陷候选图，共 6 条，带缩略图、问题、分数/置信度与原始 JSON 链接）。
 
@@ -196,6 +214,8 @@ powerline-inspection/
 ├── inspect_insulator_batch.py    # 轨道 B：绝缘子缺陷批量巡检与看板
 ├── inspect_sequence.py           # 轨道 A：多帧时序聚合（IoU/中心距关联）
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
+├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
+├── benchmark_cplid_onnx.py       # 轨道 B：ONNX 主机 CPU 延迟基准
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
 │   ├── sample_road*.jpg          # VisDrone 公开样例（学术用途）

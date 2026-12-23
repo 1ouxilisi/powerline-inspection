@@ -1,0 +1,10 @@
+{
+  "project": "powerline-uav-inspection",
+  "track": "B_insulator",
+  "weights": "cplid_y11n_640_best.pt",
+  "onnx": "cplid_y11n_640.onnx",
+  "input": "1x3x640x640",
+  "opset": 12,
+  "size_mb": 10.13,
+  "sha256": "5f11d9d062b54e671bf51f393dc9d74d8fadd7af67dbb64519f3950808e0d6bd"
+}
