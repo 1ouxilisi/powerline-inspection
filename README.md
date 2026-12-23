@@ -1,10 +1,11 @@
-# 电力线路无人机巡检 · 走廊外部隐患风险判定（MVP v0.1）
+# 电力线路无人机巡检 · 走廊隐患 + 绝缘子缺陷（MVP v0.2）
 
-**启动日期：2026-12-23** · 状态：单图 + 批处理闭环均已跑通（真实权重推理 + 确定性风险分级 + 可选 GSD 米制换算 + 标注图 + JSON 报告 + CSV/HTML 巡检看板 + 13 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调与评测；20 项单测通过）
 
-把已有的 YOLO11n / VisDrone 航拍目标检测能力，落到“电力线路走廊外部隐患巡检”这一应用场景：检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。
+- **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
+- **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961、缺陷图级召回 48/50；详见 `docs/CPLID_FINETUNE.md`。
 
-> **边界先说清楚**：本仓库**不是**电力设备本体缺陷检测成品，不检测绝缘子破损、导线断股、金具锈蚀、鸟巢等；也不把 VisDrone 交通类结果包装成电力缺陷精度。这里的“走廊”是图像内归一化多边形，风险分是像素代理分数，不是地理米制距离，也不构成生产验收结论。所有报告均标记 `human_review_required: true`。
+> **边界先说清楚**：轨道 A 不检测电力设备本体缺陷，也不把 VisDrone 交通类结果包装成电力缺陷精度；轨道 B 只在 CPLID 上微调（缺陷部分含合成图像、验证集 170 张），属于真实数据集上的可复现实验，仍不是现场生产成品。两条线的缺陷/风险结论均不构成生产验收结论，所有报告强制 `human_review_required: true`。
 
 ## 它现在能做什么
 
@@ -13,6 +14,7 @@
 - 按公开、确定性的规则逐目标打分并分级
 - 输出带走廊叠加层和分级框的标注图，以及可审计的 JSON 报告
 - **批处理**：一次加载权重处理多张巡检图（支持逐图走廊 manifest），按风险排序，输出 `batch_report.json`、`batch_summary.csv` 和本地 HTML 巡检看板
+- **绝缘子缺陷（轨道 B）**：`prepare_cplid.py` → `train_cplid.py` → `eval_cplid.py` → `inspect_insulator.py`，输出 `insulator`/`defect` 框、分级报告与标注图
 - 附带真实样例的端到端演示与单元测试
 
 ## 快速开始
@@ -44,6 +46,23 @@ python3 inspect_batch.py \
 ```
 
 输出在 `demo/batch/`：逐图标注与 JSON 在 `items/`，汇总为 `batch_report.json`、`batch_summary.csv` 和 `index.html`（本地浏览器直接打开看板）。也可以用 `--images-dir <目录> --corridor corridor.example.json` 让目录内图片共用同一走廊配置。
+
+### 轨道 B：CPLID 绝缘子缺陷（不把 A 的指标混进来）
+
+```bash
+# 1. 下载 CPLID 后转 YOLO（848 张：600 正常 + 248 含缺陷）
+python3 prepare_cplid.py --cplid-root <CPLID_ROOT> --out-dir <YOLO_DIR>
+# 2. CPU 6 轮微调（4 vCPU 约 14 分钟）
+python3 train_cplid.py --data <YOLO_DIR>/data.yaml --weights yolo11n.pt \
+  --epochs 6 --imgsz 640 --batch 8 --workers 2 --device cpu --project <RUN_DIR>
+# 3. 指标 + 缺陷运行点
+python3 eval_cplid.py --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt \
+  --data <YOLO_DIR>/data.yaml --out docs/cplid_metrics.json
+# 4. 单图缺陷巡检
+python3 inspect_insulator.py --image <IMAGE> --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt
+```
+
+轨道 B 的完整数据切分、指标、限制与样例结果见 [`docs/CPLID_FINETUNE.md`](docs/CPLID_FINETUNE.md)。权重与 CPLID 图像不入库，按脚本复现。
 
 ## 演示结果（真实运行，非手写）
 
@@ -105,26 +124,34 @@ python3 inspect_batch.py \
 
 ```
 powerline-inspection/
-├── inspect_image.py              # 单图命令行入口
-├── inspect_batch.py              # 批量巡检入口（权重只加载一次）
-├── corridor.example.json         # 演示走廊多边形（归一化坐标）
+├── inspect_image.py              # 轨道 A：单图走廊隐患入口
+├── inspect_batch.py              # 轨道 A：批量巡检入口（权重只加载一次）
+├── prepare_cplid.py              # 轨道 B：CPLID VOC → YOLO + 分层切分
+├── train_cplid.py                # 轨道 B：YOLO11n 微调
+├── eval_cplid.py                 # 轨道 B：指标 + 缺陷运行点评测
+├── inspect_insulator.py          # 轨道 B：绝缘子/缺陷单图巡检
+├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
 │   ├── sample_road*.jpg          # VisDrone 公开样例（学术用途）
-│   ├── batch_manifest.json       # 三图批处理 manifest（逐图走廊）
+│   ├── batch_manifest.json       # 三图批处理 manifest（逐图走廊/GSD）
 │   ├── sample_road_annotated.jpg # 单图演示输出
 │   ├── sample_road_report.json
 │   └── batch/                    # 批处理输出：items/ + CSV + JSON + HTML 看板
 ├── powerline_inspect/
-│   ├── rules.py                  # 确定性分级规则与走廊几何判定
+│   ├── rules.py                  # 走廊外部隐患确定性分级规则
 │   ├── inference.py              # 推理、标注与单图报告（支持复用模型）
-│   └── batch.py                  # 批处理汇总、CSV 与 HTML 看板渲染
-├── tests/                        # 13 项单测（规则 10 + 批处理 3，无需加载权重）
-└── docs/MODEL_CARD.md            # 适用范围、指标与失败模式
+│   ├── batch.py                  # 批处理汇总、CSV 与 HTML 看板渲染
+│   └── insulator.py              # 绝缘子/缺陷报告规则
+├── tests/                        # 20 项单测（无需加载权重）
+└── docs/
+    ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
+    ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
+    └── cplid_metrics.json        # 轨道 B 原始评测指标
 ```
 
 ## 从 MVP 到真实电力巡检还差什么
 
-1. **真实数据**：电力线路走廊/杆塔通道航拍数据，重新定义缺陷或隐患类别体系并标注；VisDrone 只能做代理验证。
+1. **现场数据**：轨道 B 已接入 CPLID 公开绝缘子/缺陷数据，但仍缺真实线路走廊/杆塔通道数据与现场缺陷复核集；VisDrone 只能做外部隐患代理验证。
 2. **几何标定**：已支持调用方提供 GSD 换算米制缓冲区与 `edge_distance_m`；仍需相机内外参、飞行高度/航线数据与杆塔台账，把归一化多边形换成真实地理坐标并校验 GSD 误差。
 3. **小目标与切片**：沿用旧项目结论（960 优于 640，切片并非越细越好），再针对绝缘子、销钉等极小目标做切线与时序融合。
 4. **告警闭环**：按杆塔/线路区段聚合多帧证据、去重、人工复核与工单状态。

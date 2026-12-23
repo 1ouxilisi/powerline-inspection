@@ -1,0 +1,27 @@
+{
+  "weights": "cplid_y11n_640_best.pt",
+  "data": "data.yaml",
+  "imgsz": 640,
+  "overall": {
+    "map50": 0.961,
+    "map50_95": 0.7088,
+    "precision": 0.9597,
+    "recall": 0.9477
+  },
+  "per_class_map50_95": {
+    "insulator": 0.7742,
+    "defect": 0.6434
+  },
+  "runtime_eval": {
+    "conf": 0.25,
+    "iou_threshold": 0.5,
+    "val_defect_images": 50,
+    "detected_defect_images": 48,
+    "defect_image_recall": 0.96,
+    "defect_gt_boxes": 50,
+    "defect_pred_boxes": 50,
+    "defect_true_positives": 48,
+    "defect_box_recall": 0.96,
+    "defect_box_precision": 0.96
+  }
+}
