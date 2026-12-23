@@ -104,6 +104,11 @@ class TestSortie(unittest.TestCase):
         self.assertIn('href="../batch/index.html"', html)
         self.assertIn('href="../insulator_batch/insulator_batch_report.json"', html)
         self.assertIn('src="../insulator_batch/items/i_&lt;high&gt;_annotated.jpg"', html)
+        self.assertIn('id="review-tbody"', html)
+        self.assertIn('data-track="corridor" data-id="c_high"', html)
+        self.assertIn('class="review-status status-pending"', html)
+        self.assertIn("localStorage", html)
+        self.assertIn("导出复核 JSON", html)
 
     def test_write_outputs_and_empty_queue(self):
         corridor, insulator = self.make_reports()

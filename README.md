@@ -119,6 +119,8 @@ python3 build_sortie_report.py \
   --out-dir demo/sortie_report --name demo_sortie
 ```
 
+页面支持在浏览器本地把每条标成待复核 / 已复核 / 存疑、按状态筛选并导出复核 JSON；状态只保存在当前浏览器 localStorage，不写回服务器。
+
 **注意**：两个演示批次来自不同公开数据集、不是同一次真实巡检；队列只是按两轨各自 0–100 输出做展示排序，不代表跨轨可比的现场风险，所有条目仍需人工复核。产物见 `demo/sortie_report/`。
 
 ![统一复核单](demo/sortie_report/dashboard_screenshot.png)

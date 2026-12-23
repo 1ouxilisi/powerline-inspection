@@ -48,8 +48,22 @@
   .b-a { color:#ffd08a; background:rgba(255,161,61,.13); border:1px solid rgba(255,161,61,.35); }
   .b-b { color:#9adfff; background:rgba(88,196,255,.12); border:1px solid rgba(88,196,255,.35); }
   .score { font-weight:800; font-size:16px; color:var(--crit); }
-  .pending { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px;
-    color:var(--warn); background:rgba(255,161,61,.12); border:1px solid rgba(255,161,61,.4); }
+  .review-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+    justify-content:space-between; margin:0 0 10px; }
+  .filters, .review-actions { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+  .filter-btn, .action-btn { appearance:none; background:var(--panel); color:var(--text);
+    border:1px solid var(--line); border-radius:8px; padding:7px 11px; font-size:12px; cursor:pointer; }
+  .filter-btn:hover, .action-btn:hover { border-color:#4b5a6b; }
+  .filter-btn.active { border-color:var(--warn); color:var(--warn); background:rgba(255,161,61,.10); }
+  .action-btn.ghost { color:var(--muted); }
+  .progress { color:var(--muted); font-size:12px; margin-right:3px; }
+  .review-status { appearance:none; background:#10151c; color:var(--warn);
+    border:1px solid rgba(255,161,61,.4); border-radius:999px; padding:5px 10px;
+    font-size:11px; font-weight:600; cursor:pointer; }
+  .review-status.status-verified { color:var(--ok); border-color:rgba(48,209,139,.5); background:rgba(48,209,139,.12); }
+  .review-status.status-flagged { color:var(--crit); border-color:rgba(255,107,107,.5); background:rgba(255,107,107,.12); }
+  tr.is-verified td { background:rgba(48,209,139,.045); }
+  tr.is-flagged td { background:rgba(255,107,107,.05); }
   .link { color:var(--info); text-decoration:none; font-size:12px; }
   footer { color:var(--muted); font-size:11px; line-height:1.7; margin-top:16px; }
   @media (max-width:760px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -61,7 +75,7 @@
   <header>
     <div class="kicker">Powerline Inspection · Unified Review Queue</div>
     <h1>电力巡检复核单 · demo_sortie</h1>
-    <p class="sub">生成时间：2026-12-23T12:59:08 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
+    <p class="sub">生成时间：2026-12-23T13:04:40 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
   </header>
 
   <div class="cards">
@@ -87,23 +101,109 @@
   </div>
 
   <h2 class="section-title">统一复核队列（按分数 / 置信度排序）</h2>
+  <div class="review-toolbar">
+    <div class="filters">
+      <button type="button" class="filter-btn active" data-filter="all">全部</button>
+      <button type="button" class="filter-btn" data-filter="pending">待复核</button>
+      <button type="button" class="filter-btn" data-filter="verified">已复核</button>
+      <button type="button" class="filter-btn" data-filter="flagged">存疑</button>
+    </div>
+    <div class="review-actions">
+      <span id="review-progress" class="progress">已复核 0 / 6</span>
+      <button type="button" id="export-review" class="action-btn">导出复核 JSON</button>
+      <button type="button" id="reset-review" class="action-btn ghost">重置</button>
+    </div>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr>
         <th>优先级</th><th>标注图</th><th>来源</th><th>目标 / 问题</th>
         <th>分数 / 置信度</th><th>复核状态</th><th>报告</th>
       </tr></thead>
-      <tbody>
-<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/123_annotated.jpg" alt="123 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">123</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">88.0</span><br><span class="muted">缺陷置信度</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../insulator_batch/items/123_report.json">JSON</a></td></tr>
-<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/010_annotated.jpg" alt="010 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">010</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">86.8</span><br><span class="muted">缺陷置信度</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../insulator_batch/items/010_report.json">JSON</a></td></tr>
-<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_02999_annotated.jpg" alt="frame_02999 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 4 · 关注 3 · 提示 25</span></td><td><span class="mono">frame_02999</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">81.2</span><br><span class="muted">风险分</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../batch/items/frame_02999_report.json">JSON</a></td></tr>
-<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_03999_annotated.jpg" alt="frame_03999 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 2 · 关注 3 · 提示 25</span></td><td><span class="mono">frame_03999</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">80.1</span><br><span class="muted">风险分</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../batch/items/frame_03999_report.json">JSON</a></td></tr>
-<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_03499_annotated.jpg" alt="frame_03499 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 3 · 关注 7 · 提示 12</span></td><td><span class="mono">frame_03499</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">77.0</span><br><span class="muted">风险分</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../batch/items/frame_03499_report.json">JSON</a></td></tr>
-<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/000_annotated.jpg" alt="000 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">000</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">72.6</span><br><span class="muted">缺陷置信度</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../insulator_batch/items/000_report.json">JSON</a></td></tr>
+      <tbody id="review-tbody">
+<tr data-track="insulator" data-id="123" data-status="pending"><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/123_annotated.jpg" alt="123 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">123</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">88.0</span><br><span class="muted">缺陷置信度</span></td><td><select class="review-status status-pending" aria-label="复核状态：123"><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></td><td><a class="link" href="../insulator_batch/items/123_report.json">JSON</a></td></tr>
+<tr data-track="insulator" data-id="010" data-status="pending"><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/010_annotated.jpg" alt="010 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">010</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">86.8</span><br><span class="muted">缺陷置信度</span></td><td><select class="review-status status-pending" aria-label="复核状态：010"><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></td><td><a class="link" href="../insulator_batch/items/010_report.json">JSON</a></td></tr>
+<tr data-track="corridor" data-id="frame_02999" data-status="pending"><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_02999_annotated.jpg" alt="frame_02999 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 4 · 关注 3 · 提示 25</span></td><td><span class="mono">frame_02999</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">81.2</span><br><span class="muted">风险分</span></td><td><select class="review-status status-pending" aria-label="复核状态：frame_02999"><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></td><td><a class="link" href="../batch/items/frame_02999_report.json">JSON</a></td></tr>
+<tr data-track="corridor" data-id="frame_03999" data-status="pending"><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_03999_annotated.jpg" alt="frame_03999 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 2 · 关注 3 · 提示 25</span></td><td><span class="mono">frame_03999</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">80.1</span><br><span class="muted">风险分</span></td><td><select class="review-status status-pending" aria-label="复核状态：frame_03999"><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></td><td><a class="link" href="../batch/items/frame_03999_report.json">JSON</a></td></tr>
+<tr data-track="corridor" data-id="frame_03499" data-status="pending"><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_03499_annotated.jpg" alt="frame_03499 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 3 · 关注 7 · 提示 12</span></td><td><span class="mono">frame_03499</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">77.0</span><br><span class="muted">风险分</span></td><td><select class="review-status status-pending" aria-label="复核状态：frame_03499"><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></td><td><a class="link" href="../batch/items/frame_03499_report.json">JSON</a></td></tr>
+<tr data-track="insulator" data-id="000" data-status="pending"><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/000_annotated.jpg" alt="000 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">000</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">72.6</span><br><span class="muted">缺陷置信度</span></td><td><select class="review-status status-pending" aria-label="复核状态：000"><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></td><td><a class="link" href="../insulator_batch/items/000_report.json">JSON</a></td></tr>
       </tbody>
     </table>
   </div>
   <footer>优先级 P1 表示严重条目。队列按各轨道输出的 0–100 分数 / 置信度做统一展示排序，仅用于演示复核入口；两条轨道使用不同数据集与模型，分值不代表可比的现场风险，也不能作为验收依据。</footer>
 </div>
+<script>
+(function () {
+  const reportName = "demo_sortie";
+  const STORAGE_KEY = "powerline-review:" + reportName;
+  const rows = Array.from(document.querySelectorAll("#review-tbody tr[data-track]"));
+  const filterBtns = Array.from(document.querySelectorAll(".filter-btn[data-filter]"));
+  const progressEl = document.getElementById("review-progress");
+  const exportBtn = document.getElementById("export-review");
+  const resetBtn = document.getElementById("reset-review");
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (e) { state = {}; }
+  let filter = "all";
+  const keyOf = row => row.dataset.track + ":" + row.dataset.id;
+  function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+  function rowStatus(row) { return row.dataset.status || "pending"; }
+  function update() {
+    let verified = 0, flagged = 0;
+    rows.forEach(row => {
+      const st = rowStatus(row);
+      if (st === "verified") verified += 1;
+      else if (st === "flagged") flagged += 1;
+      const sel = row.querySelector(".review-status");
+      if (sel) { sel.value = st; sel.className = "review-status status-" + st; }
+      row.classList.toggle("is-verified", st === "verified");
+      row.classList.toggle("is-flagged", st === "flagged");
+      const show = filter === "all" || (filter === "pending" ? st === "pending" : st === filter);
+      row.style.display = show ? "" : "none";
+    });
+    if (progressEl) progressEl.textContent = "已复核 " + verified + " / " + rows.length + (flagged ? " · 存疑 " + flagged : "");
+    filterBtns.forEach(btn => btn.classList.toggle("active", btn.dataset.filter === filter));
+  }
+  rows.forEach(row => {
+    const key = keyOf(row);
+    const saved = state[key];
+    row.dataset.status = saved && saved.status ? saved.status : "pending";
+    const sel = row.querySelector(".review-status");
+    if (sel) {
+      sel.addEventListener("change", () => {
+        row.dataset.status = sel.value;
+        state[key] = {status: sel.value, updated_at: new Date().toISOString()};
+        save();
+        update();
+      });
+    }
+  });
+  filterBtns.forEach(btn => btn.addEventListener("click", () => { filter = btn.dataset.filter; update(); }));
+  if (exportBtn) exportBtn.addEventListener("click", () => {
+    const payload = {
+      report: reportName,
+      exported_at: new Date().toISOString(),
+      items: rows.map(row => ({
+        track: row.dataset.track,
+        id: row.dataset.id,
+        status: rowStatus(row),
+        updated_at: (state[keyOf(row)] || {}).updated_at || null
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type: "application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "review_state_" + reportName.replace(/[^A-Za-z0-9_.-]+/g, "_") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  if (resetBtn) resetBtn.addEventListener("click", () => {
+    state = {};
+    rows.forEach(row => { row.dataset.status = "pending"; });
+    save();
+    update();
+  });
+  update();
+})();
+</script>
 </body>
 </html>
