@@ -111,6 +111,7 @@ def main() -> None:
     assert (ROOT / "docs/API_SERVICE.md").is_file(), "missing docs/API_SERVICE.md"
     assert (ROOT / "docs/service_screenshot.png").is_file(), "missing docs/service_screenshot.png"
     assert (ROOT / "docs/service_review_screenshot.png").is_file(), "missing docs/service_review_screenshot.png"
+    assert (ROOT / "docs/service_batch_screenshot.png").is_file(), "missing docs/service_batch_screenshot.png"
     fail = load("demo/failure_cases/failure_cases.json")
     assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
     assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]

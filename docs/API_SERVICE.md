@@ -1,6 +1,6 @@
 # 本地 HTTP 推理服务（绝缘子缺陷检测）
 
-> 定位：把轨道 B 的 ONNX / PyTorch 权重包成本地可调用的 HTTP 服务、上传页与单进程复核台账，用于远程调试、演示和“模型 → 应用 → 复核记录 → 导出”接口验证。**不是生产服务**：无鉴权、无 HTTPS、无任务队列、非多用户工单系统，所有结果仍要求人工复核。
+> 定位：把轨道 B 的 ONNX / PyTorch 权重包成本地可调用的 HTTP 服务（单图 + ZIP 批量）、上传页与单进程复核台账，用于远程调试、演示和“模型 → 应用 → 复核记录 → 导出”接口验证。**不是生产服务**：无鉴权、无 HTTPS、无任务队列、非多用户工单系统，所有结果仍要求人工复核。
 
 ## 启动
 
@@ -17,7 +17,7 @@ python3 serve_insulator.py \
 
 `--review-log` 可选：传入 JSON 文件路径时每次登记/更新复核状态都会原子写盘（临时文件 + `os.replace`），重启后自动恢复；不传则仅保存在进程内存，重启清空。`--max-review-items` 默认 100，超出后丢弃最旧条目。
 
-浏览器打开 `http://127.0.0.1:8000/` 即为上传页：选图 → 设 `conf` → 点击“开始检测” → 显示模型标注图、缺陷/绝缘子计数、质量状态与 JSON 摘要；下方是服务端复核台账，可修改待复核 / 已复核 / 存疑状态、填写可选备注（≤200 字符）并导出复核 JSON。页面无外链资源。
+浏览器打开 `http://127.0.0.1:8000/` 即为上传页：选图 → 设 `conf` → 点击“开始检测” → 显示模型标注图、缺陷/绝缘子计数、质量状态与 JSON 摘要；下方还有“批量检测（ZIP）”面板（一次上传压缩包，逐张推理并登记台账）与服务端复核台账（可修改待复核 / 已复核 / 存疑状态、填写可选备注 ≤200 字符并导出复核 JSON）。页面无外链资源。
 
 ![本地上传页截图](service_screenshot.png)
 
@@ -25,13 +25,18 @@ python3 serve_insulator.py \
 
 ![上传页与复核台账截图](service_review_screenshot.png)
 
+批量检测 ZIP 面板实测（ZIP 内 3 张有效图 + 1 张坏图 + 1 个文本文件 + 1 个 `__MACOSX` 条目：文本与 `__MACOSX` 被跳过，坏图记为失败项，其余 3 张登记台账）：
+
+![上传页 ZIP 批量面板截图](service_batch_screenshot.png)
+
 ## 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/` | 单文件上传页（含复核台账面板，内联 CSS/JS） |
-| `GET` | `/health` | 健康检查：`status`、`weights`、`max_upload_bytes`、`review_items`、`endpoints` |
+| `GET` | `/health` | 健康检查：`status`、`weights`、`max_upload_bytes`、`max_batch_upload_bytes`、`max_batch_images`、`review_items`、`endpoints` |
 | `POST` | `/api/inspect`（别名 `/inspect`） | 请求体为图片二进制（`image/*` 或 `application/octet-stream`）；可选查询参数 `conf`、`critical_conf`、`name`（仅作展示文件名，取 basename 并截断到 80 字符） |
+| `POST` | `/api/inspect_batch`（别名 `/inspect_batch`） | 请求体为 ZIP 压缩包（`application/zip`、`application/x-zip-compressed` 或 `application/octet-stream`）；可选查询参数 `conf`、`critical_conf`、`include_annotated=1`；在内存中解压并逐张推理，单张失败不中断整批 |
 | `GET` | `/api/reviews` | 复核台账列表（最新在前）与 `totals` |
 | `POST` | `/api/reviews/{id}/status` | 更新复核状态：JSON 请求体 `{"status": "verified", "note": "可选备注"}`；`status` 仅允许 `pending` / `verified` / `flagged`，请求体上限 8192 字节 |
 | `GET` | `/api/reviews/export` | 导出复核台账 JSON（`Content-Disposition: attachment`），字段兼容统一复核单 `review_queue` 条目 |
@@ -43,6 +48,11 @@ curl -s -X POST \
   -H 'Content-Type: image/jpeg' \
   --data-binary @018.jpg \
   'http://127.0.0.1:8000/api/inspect?conf=0.35&name=018.jpg' \
+  | python3 -m json.tool | head -40
+
+curl -s -X POST -H 'Content-Type: application/zip' \
+  --data-binary @batch.zip \
+  'http://127.0.0.1:8000/api/inspect_batch?conf=0.35' \
   | python3 -m json.tool | head -40
 
 curl -s http://127.0.0.1:8000/api/reviews
@@ -65,6 +75,12 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 - `annotated_image_b64`：JPEG 标注图 Base64（本地演示直接返回，未做对象存储；不写入复核台账）
 - `human_review_required: true` 与 `scope_note`
 
+### ZIP 批量接口
+
+`POST /api/inspect_batch` 只接受 `.jpg/.jpeg/.png/.bmp/.webp` 条目，跳过目录、隐藏文件（基名以 `.` 开头）、`__MACOSX` 与非图片扩展名；按 ZIP 条目路径排序处理，只把文件基名用作 `image`。限制：ZIP ≤ 32 MB（`max_batch_upload_bytes`）、最多 50 张图片（`max_batch_images`）、解压后声明/读取总量 ≤ 128 MB、单张 ≤ 8 MB；ZIP 只在内存中解压，不落盘。每张成功图片照常登记复核台账并返回 `review_id`；单张解码/推理失败写入 `ok: false`、`error`、`message`，整批仍返回 HTTP 200（全失败也会以 `totals.failed` 体现）。
+
+批量响应字段：`weights`、`operating_point`、`totals`（`images` / `processed` / `failed` / `with_defect` / `critical` / `normal` / `annotated_files`）、`items`（成功项含 `review_id`、`summary`、`image_size`、`image_quality`；失败项含 `ok: false`、`error`、`message`）、`human_review_required: true`、`scope_note`；当 `include_annotated=1` 时额外返回 `annotated_zip_b64`（ZIP 内为 `<stem>_annotated.jpg`，Base64 内联，适合小批量下载；不写入复核台账）。
+
 复核台账条目字段（`GET /api/reviews` 的 `items` 与导出 `review_queue` 共用）：`track="insulator"`、`id`、`review_id`、`image`、`level`（`critical` / `warn` / `none`）、`issue`、`score`（最高缺陷置信度 × 100，无缺陷为 0）、`metric_label`、`detail`、`defect_count`、`critical_count`、`warn_count`、`insulator_count`、`max_defect_confidence`、`image_quality`（仅 `status` 与 `warning_codes`）、`operating_point`、`weights`、`review_status`、`review_note`、`inspected_at`、`updated_at`、`human_review_required`。导出文件还包含 `report_type="service_review_ledger"`、`source`（服务名、权重、`persistence: memory_only|json_file`、`max_items`）、`totals`（`items` / `pending` / `verified` / `flagged` / `with_defect` / `critical` / `normal`）与 `scope_note`。
 
 错误响应为 `{"error": code, "message": ...}`：
@@ -73,12 +89,14 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 |---|---|---|
 | 400 | `empty_image` / `invalid_image` | 空请求体 / 无法解码图片 |
 | 400 | `invalid_query` / `invalid_conf` / `invalid_critical_conf` | 查询参数非数字；`conf` 不在 `(0,1]`；`critical_conf < conf` |
+| 400 | `invalid_zip` / `empty_zip` | 无法解析 ZIP / ZIP 中没有可处理的图片条目 |
 | 400 | `invalid_json` / `invalid_review_status` / `invalid_note` | 复核状态请求体不是 JSON 对象 / 缺少或非法 `status` / `note` 超 200 字符或非字符串 |
 | 411 | `length_required` | 缺少 `Content-Length` |
-| 413 | `payload_too_large` | 图片超过上传上限（默认 8 MB）或复核状态请求体超过 8192 字节 |
-| 415 | `unsupported_media_type` | 图片 `Content-Type` 不是 `image/*` / `application/octet-stream`；或复核状态接口不是 `application/json` |
+| 413 | `payload_too_large` | 图片超过 8 MB、ZIP 超过 32 MB、复核状态请求体超过 8192 字节，或 ZIP 内单张图片超过 8 MB（后者在批量响应的 `items` 中标记失败项） |
+| 413 | `too_many_images` / `zip_too_large` | ZIP 中图片超过 50 张 / 解压后总大小超过 128 MB |
+| 415 | `unsupported_media_type` | 图片 `Content-Type` 不是 `image/*` / `application/octet-stream`；ZIP 不是 `application/zip` / `application/x-zip-compressed` / `application/octet-stream`；复核状态接口不是 `application/json` |
 | 404 | `not_found` / `review_not_found` | 未知路径 / 未知复核编号 |
-| 500 | `inference_failed` / `ledger_write_failed` / `encode_failed` | 推理内部异常 / 复核台账写盘失败 / 标注图编码失败（不泄漏堆栈给客户端） |
+| 500 | `inference_failed` / `batch_failed` / `ledger_write_failed` / `encode_failed` | 推理内部异常 / 批量内部异常 / 复核台账写盘失败 / 标注图编码失败（不泄漏堆栈给客户端） |
 
 ## 本地实测
 
@@ -98,16 +116,23 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 - 停止并重启服务后读取 `GET /api/reviews`，4 条记录及状态/备注全部从 JSON 文件恢复；导出 `totals` 为 `items=4, pending=2, verified=1, flagged=1, with_defect=2, critical=2, normal=2`。
 - 浏览器点击“导出复核 JSON”触发下载，内容与 `GET /api/reviews/export` 一致（`report_type=service_review_ledger`）。
 
+ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（非图片字节）、`notes.txt`、`__MACOSX/._018.jpg` 的 ZIP（约 1.03 MB）调用 `POST /api/inspect_batch?conf=0.35&include_annotated=1`：
+
+- `totals = images 4 / processed 3 / failed 1 / with_defect 1 / critical 1 / normal 2 / annotated_files 3`；`notes.txt` 与 `__MACOSX` 条目被跳过。
+- 成功项：`0071.jpg`（`svc-0001`，0 defect）、`018.jpg`（`svc-0002`，2 defect / critical）、`036.jpg`（`svc-0003`，0 defect，仍漏检）；失败项 `broken.jpg` 返回 `ok: false, error: invalid_image`，整批 HTTP 200。
+- `annotated_zip_b64` 解码后含 `0071_annotated.jpg`、`018_annotated.jpg`、`036_annotated.jpg` 三张 JPEG；复核台账只登记 3 条成功记录，不含失败项。
+- 浏览器上传同一 ZIP：面板显示“完成：处理 3 / 4，失败 1，缺陷图 1，严重 1，正常 2”，台账自动刷新为 3 条待复核。
+
 与批量入口在相同 `conf=0.35` 下口径一致；`036` 仍漏检、`018` 仍多框，说明服务化没有偷偷改变模型行为。服务本身不提升精度，只是增加可调用的应用接口与轻量复核登记。
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖服务层 8 项测试（成功响应与标注图可解码、`conf` 过滤、错误码、HTTP `GET /health` / `GET /`、`POST /api/inspect` 与 400 错误、404、复核台账 HTTP 流程、复核状态错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗。全部不依赖权重；项目共 57 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗。全部不依赖权重；项目共 62 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 
 - 不做鉴权、限流、TLS、HTTPS、多模型路由或请求队列；模型调用锁串行化，单张本地演示够用，不是高并发方案。
 - 复核台账是单进程、单文件的轻量记录（可关闭落盘），不是多用户工单系统：无用户隔离、无并发写协调、无审计日志、无数据库、无通知/派单；多实例共享同一文件也不在支持范围。
-- `annotated_image_b64` 直接内联在 JSON 中，适合本地演示；生产应改为对象存储 URL 或异步任务；台账不保存标注图 base64。
+- `annotated_image_b64` 与批量 `annotated_zip_b64` 直接内联在 JSON 中，适合本地演示；生产应改为对象存储 URL 或异步任务；台账不保存标注图 base64。ZIP 批量在内存中逐张同步推理，单批上限 50 张，不是流式或分布式批处理，整批期间会占用相应内存；压缩包内仅按扩展名筛图，坏图作为失败项返回。
 - 精度边界与轨道 B 相同：CPLID 验证集 170 张、缺陷含合成图像、无独立测试集，不能外推现场泛化；960 输入误报增加；切片融合实验存在 overlap 敏感问题，默认服务不启用融合。
 - 主机 CPU 实测，不是 Jetson / 瑞芯微等边缘设备部署。

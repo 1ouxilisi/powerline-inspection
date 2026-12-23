@@ -5,10 +5,12 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import re
 import threading
 import traceback
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlparse
@@ -21,6 +23,10 @@ from .quality import assess_image_quality
 from .review_ledger import ReviewLedger, sanitize_image_name
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+MAX_BATCH_UPLOAD_BYTES = 32 * 1024 * 1024
+MAX_BATCH_IMAGES = 50
+MAX_BATCH_UNCOMPRESSED_BYTES = 128 * 1024 * 1024
+BATCH_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 PAGE_HTML = """<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -85,7 +91,7 @@ PAGE_HTML = """<!doctype html>
     </div>
   </div>
 
-  <div class="grid">
+  <div class="grid" id="result-grid" style="display:none">
     <div class="panel">
       <img id="preview" alt="模型标注结果">
     </div>
@@ -93,6 +99,16 @@ PAGE_HTML = """<!doctype html>
       <div id="metrics"></div>
       <pre id="json" style="margin-top:12px"></pre>
     </div>
+  </div>
+
+  <div class="panel" id="batch-panel" style="margin-top:16px">
+    <div class="row">
+      <b>批量检测（ZIP）</b>
+      <input id="zipfile" type="file" accept=".zip,application/zip">
+      <button id="batch-go" type="button">批量检测</button>
+      <span id="batch-status" class="status">最多 50 张；ZIP ≤ 32 MB；单张 ≤ 8 MB</span>
+    </div>
+    <pre id="batch-json" style="margin-top:10px; display:none"></pre>
   </div>
 
   <div class="panel" id="queue-panel" style="margin-top:16px">
@@ -112,7 +128,7 @@ PAGE_HTML = """<!doctype html>
     <p class="status" style="margin:10px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。无鉴权，仅本机演示。</p>
   </div>
 
-  <footer>接口：POST /api/inspect（请求体为图片二进制，可选 ?conf=0.35&critical_conf=0.50&name=036.jpg）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
+  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
   边界：仅在 CPLID 公开数据集微调权重上做本地演示；缺陷部分含合成图像，验证集仅 170 张；服务未做鉴权/HTTPS/并发队列/多用户工单，不用于生产。</footer>
 </div>
 <script>
@@ -127,6 +143,10 @@ const reviewBody = document.getElementById('review-body');
 const queueSummary = document.getElementById('queue-summary');
 const refreshBtn = document.getElementById('refresh-btn');
 const exportBtn = document.getElementById('export-btn');
+const zipEl = document.getElementById('zipfile');
+const batchBtn = document.getElementById('batch-go');
+const batchStatus = document.getElementById('batch-status');
+const batchJson = document.getElementById('batch-json');
 
 function metric(label, value, cls) {
   const row = document.createElement('div');
@@ -149,6 +169,7 @@ btn.addEventListener('click', async () => {
     if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
     preview.src = 'data:image/jpeg;base64,' + data.annotated_image_b64;
     preview.style.display = 'block';
+    document.getElementById('result-grid').style.display = 'grid';
     const s = data.summary;
     metrics.appendChild(metric('缺陷候选', String(s.defect_count), s.defect_count > 0 ? 'crit' : 'ok'));
     metrics.appendChild(metric('严重 / 关注', s.critical_count + ' / ' + s.warn_count));
@@ -256,6 +277,28 @@ exportBtn.addEventListener('click', async () => {
     exportBtn.disabled = false;
   }
 });
+batchBtn.addEventListener('click', async () => {
+  const file = zipEl.files && zipEl.files[0];
+  if (!file) { batchStatus.textContent = '请先选择 ZIP 压缩包'; return; }
+  batchBtn.disabled = true; batchStatus.textContent = '批量推理中…'; batchJson.style.display = 'none';
+  try {
+    const res = await fetch('/api/inspect_batch?conf=' + encodeURIComponent(confEl.value || '0.35'), {
+      method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+    const t = data.totals;
+    batchStatus.textContent = '完成：处理 ' + t.processed + ' / ' + t.images + '，失败 ' + t.failed +
+      '，缺陷图 ' + t.with_defect + '，严重 ' + t.critical + '，正常 ' + t.normal;
+    batchJson.textContent = JSON.stringify(data, null, 2);
+    batchJson.style.display = 'block';
+    await loadReviews();
+  } catch (err) {
+    batchStatus.textContent = '失败：' + err.message;
+  } finally {
+    batchBtn.disabled = false;
+  }
+});
 loadReviews();
 </script>
 </body>
@@ -284,6 +327,9 @@ class InspectionService:
         iou: float = 0.7,
         max_upload_bytes: int = MAX_UPLOAD_BYTES,
         ledger: ReviewLedger | None = None,
+        max_batch_upload_bytes: int = MAX_BATCH_UPLOAD_BYTES,
+        max_batch_images: int = MAX_BATCH_IMAGES,
+        max_batch_uncompressed_bytes: int = MAX_BATCH_UNCOMPRESSED_BYTES,
     ):
         self.predict_fn = predict_fn
         self.weights_name = weights_name
@@ -292,7 +338,24 @@ class InspectionService:
         self.iou = float(iou)
         self.max_upload_bytes = int(max_upload_bytes)
         self.ledger = ledger if ledger is not None else ReviewLedger()
+        self.max_batch_upload_bytes = int(max_batch_upload_bytes)
+        self.max_batch_images = int(max_batch_images)
+        self.max_batch_uncompressed_bytes = int(max_batch_uncompressed_bytes)
         self._lock = threading.Lock()
+
+    def resolve_thresholds(
+        self, conf: float | None, critical_conf: float | None,
+    ) -> tuple[float, float]:
+        try:
+            conf = self.default_conf if conf is None else float(conf)
+            critical_conf = self.critical_conf if critical_conf is None else float(critical_conf)
+        except (TypeError, ValueError):
+            raise ServiceError(400, "invalid_query", "conf / critical_conf 需要数字")
+        if not (0.0 < conf <= 1.0):
+            raise ServiceError(400, "invalid_conf", "conf 必须在 (0, 1] 内")
+        if not (conf <= critical_conf <= 1.0):
+            raise ServiceError(400, "invalid_critical_conf", "critical_conf 必须在 [conf, 1] 内")
+        return conf, critical_conf
 
     def inspect(
         self,
@@ -309,12 +372,7 @@ class InspectionService:
                 413, "payload_too_large",
                 f"图片超过上限 {self.max_upload_bytes} 字节",
             )
-        conf = self.default_conf if conf is None else float(conf)
-        critical_conf = self.critical_conf if critical_conf is None else float(critical_conf)
-        if not (0.0 < conf <= 1.0):
-            raise ServiceError(400, "invalid_conf", "conf 必须在 (0, 1] 内")
-        if not (conf <= critical_conf <= 1.0):
-            raise ServiceError(400, "invalid_critical_conf", "critical_conf 必须在 [conf, 1] 内")
+        conf, critical_conf = self.resolve_thresholds(conf, critical_conf)
 
         arr = np.frombuffer(image_bytes, dtype=np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
@@ -353,6 +411,151 @@ class InspectionService:
         item = self.ledger.record(result, image_name=image_name)
         result["review_id"] = item["review_id"]
         return result
+
+    def inspect_batch_zip(
+        self,
+        zip_bytes: bytes,
+        *,
+        conf: float | None = None,
+        critical_conf: float | None = None,
+        include_annotated: bool = False,
+    ) -> dict[str, Any]:
+        """在内存中解压 ZIP，对其中图片逐张调用 inspect；单张失败不中断整批。"""
+        conf, critical_conf = self.resolve_thresholds(conf, critical_conf)
+        if not zip_bytes:
+            raise ServiceError(400, "empty_zip", "请求体为空，需要 ZIP 压缩包")
+        if len(zip_bytes) > self.max_batch_upload_bytes:
+            raise ServiceError(
+                413, "payload_too_large",
+                f"ZIP 超过上限 {self.max_batch_upload_bytes} 字节",
+            )
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+        except zipfile.BadZipFile:
+            raise ServiceError(400, "invalid_zip", "无法解析 ZIP 压缩包")
+        with zf:
+            entries: list[tuple[str, zipfile.ZipInfo]] = []
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                parts = info.filename.replace("\\", "/").split("/")
+                if "__MACOSX" in parts:
+                    continue
+                name = sanitize_image_name(info.filename)
+                if not name or name.startswith("."):
+                    continue
+                if not name.lower().endswith(BATCH_IMAGE_EXTS):
+                    continue
+                entries.append((name, info))
+            if not entries:
+                raise ServiceError(400, "empty_zip", "ZIP 中没有 JPEG/PNG/BMP/WEBP 图片")
+            if len(entries) > self.max_batch_images:
+                raise ServiceError(
+                    413, "too_many_images",
+                    f"图片数量 {len(entries)} 超过上限 {self.max_batch_images}",
+                )
+            declared = sum(max(0, int(info.file_size)) for _, info in entries)
+            if declared > self.max_batch_uncompressed_bytes:
+                raise ServiceError(
+                    413, "zip_too_large",
+                    f"解压后总大小超过上限 {self.max_batch_uncompressed_bytes} 字节",
+                )
+            entries.sort(key=lambda pair: pair[1].filename)
+
+            items: list[dict[str, Any]] = []
+            total_read = 0
+            annotated_count = 0
+            out_buf = io.BytesIO()
+            out_zf = (
+                zipfile.ZipFile(out_buf, "w", zipfile.ZIP_STORED)
+                if include_annotated else None
+            )
+            try:
+                for name, info in entries:
+                    entry: dict[str, Any] = {"image": name}
+                    if int(info.file_size) > self.max_upload_bytes:
+                        items.append({
+                            **entry, "ok": False, "error": "payload_too_large",
+                            "message": f"单张图片超过上限 {self.max_upload_bytes} 字节",
+                        })
+                        continue
+                    try:
+                        with zf.open(info, "r") as fh:
+                            data = fh.read(self.max_upload_bytes + 1)
+                    except Exception:
+                        items.append({
+                            **entry, "ok": False, "error": "invalid_zip",
+                            "message": "读取 ZIP 条目失败",
+                        })
+                        continue
+                    total_read += len(data)
+                    if total_read > self.max_batch_uncompressed_bytes:
+                        raise ServiceError(
+                            413, "zip_too_large",
+                            f"解压后读取总量超过上限 {self.max_batch_uncompressed_bytes} 字节",
+                        )
+                    if len(data) > self.max_upload_bytes:
+                        items.append({
+                            **entry, "ok": False, "error": "payload_too_large",
+                            "message": f"单张图片超过上限 {self.max_upload_bytes} 字节",
+                        })
+                        continue
+                    try:
+                        result = self.inspect(
+                            data, conf=conf, critical_conf=critical_conf, image_name=name,
+                        )
+                    except ServiceError as err:
+                        items.append({
+                            **entry, "ok": False, "error": err.code, "message": err.message,
+                        })
+                        continue
+                    items.append({
+                        **entry,
+                        "ok": True,
+                        "review_id": result["review_id"],
+                        "summary": result["summary"],
+                        "image_size": result["image_size"],
+                        "image_quality": result["image_quality"],
+                        "operating_point": result["operating_point"],
+                    })
+                    if out_zf is not None:
+                        stem = name.rsplit(".", 1)[0]
+                        out_zf.writestr(
+                            f"{stem}_annotated.jpg",
+                            base64.b64decode(result["annotated_image_b64"]),
+                        )
+                        annotated_count += 1
+            finally:
+                if out_zf is not None:
+                    out_zf.close()
+
+        ok_items = [x for x in items if x["ok"]]
+        totals = {
+            "images": len(items),
+            "processed": len(ok_items),
+            "failed": len(items) - len(ok_items),
+            "with_defect": sum(1 for x in ok_items if x["summary"]["defect_count"] > 0),
+            "critical": sum(1 for x in ok_items if x["summary"]["critical_count"] > 0),
+            "normal": sum(1 for x in ok_items if x["summary"]["defect_count"] == 0),
+            "annotated_files": annotated_count,
+        }
+        payload: dict[str, Any] = {
+            "project": "powerline-uav-inspection",
+            "task": "绝缘子缺陷检测（本地 HTTP ZIP 批量）",
+            "weights": self.weights_name,
+            "operating_point": {"conf": conf, "critical_conf": critical_conf},
+            "totals": totals,
+            "items": items,
+            "human_review_required": True,
+            "scope_note": (
+                "ZIP 仅在本机内存中解压，不落盘；最多 50 张图片、ZIP 32 MB、解压总量 128 MB、"
+                "单张 8 MB。仅在 CPLID 公开数据集微调权重上做本地演示，不能代表现场泛化精度，"
+                "所有结果均需人工复核。"
+            ),
+        }
+        if include_annotated:
+            payload["annotated_zip_b64"] = base64.b64encode(out_buf.getvalue()).decode("ascii")
+        return payload
 
 
 def _query_float(query: dict[str, list[str]], key: str) -> float | None:
@@ -410,10 +613,13 @@ def create_server(
                     "service": "powerline-insulator-inspection",
                     "weights": service.weights_name,
                     "max_upload_bytes": service.max_upload_bytes,
+                    "max_batch_upload_bytes": service.max_batch_upload_bytes,
+                    "max_batch_images": service.max_batch_images,
                     "review_items": len(service.ledger.list_items()),
                     "endpoints": {
                         "upload_page": "/",
                         "inspect": "POST /api/inspect",
+                        "inspect_batch": "POST /api/inspect_batch",
                         "reviews": "GET /api/reviews",
                         "review_status": "POST /api/reviews/{id}/status",
                         "review_export": "GET /api/reviews/export",
@@ -470,8 +676,49 @@ def create_server(
                 raise ServiceError(404, "review_not_found", f"未知复核条目: {review_id}")
             self._json(200, item)
 
+        def _handle_inspect_batch(self, parsed: Any) -> None:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype not in ("application/zip", "application/x-zip-compressed", "application/octet-stream"):
+                raise ServiceError(415, "unsupported_media_type", "请发送 application/zip 或 application/octet-stream")
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None:
+                raise ServiceError(411, "length_required", "缺少 Content-Length")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length < 0:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length > service.max_batch_upload_bytes:
+                raise ServiceError(
+                    413, "payload_too_large",
+                    f"ZIP 超过上限 {service.max_batch_upload_bytes} 字节",
+                )
+            data = self.rfile.read(length)
+            query = parse_qs(parsed.query)
+            conf = _query_float(query, "conf")
+            critical_conf = _query_float(query, "critical_conf")
+            include_annotated = query.get("include_annotated", ["0"])[0].strip().lower() in ("1", "true", "yes")
+            result = service.inspect_batch_zip(
+                data, conf=conf, critical_conf=critical_conf,
+                include_annotated=include_annotated,
+            )
+            self._json(200, result)
+
         def do_POST(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            if parsed.path in ("/api/inspect_batch", "/inspect_batch"):
+                try:
+                    self._handle_inspect_batch(parsed)
+                except ServiceError as err:
+                    self._error(err)
+                except OSError:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "ledger_write_failed", "复核台账写入失败"))
+                except Exception:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "batch_failed", "批量推理过程发生内部错误"))
+                return
             if parsed.path not in ("/api/inspect", "/inspect"):
                 match = re.fullmatch(r"/api/reviews/([^/]+)/status", parsed.path)
                 if match:

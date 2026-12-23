@@ -1,10 +1,12 @@
 """本地 HTTP 推理服务单测（使用假预测器，不加载权重）。"""
 import base64
+import io
 import json
 import threading
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 
 import cv2
 import numpy as np
@@ -23,6 +25,31 @@ def checkerboard_jpeg(width=800, height=600, cell=20):
     ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
     assert ok
     return buf.tobytes()
+
+
+def solid_jpeg(value=0, width=800, height=600):
+    img = np.full((height, width, 3), value, dtype=np.uint8)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    assert ok
+    return buf.tobytes()
+
+
+def make_zip(entries):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+class BrightnessPredictor:
+    """亮图返回 1 个 defect，暗图只返回 insulator，用来区分缺陷/正常批量汇总。"""
+
+    def __call__(self, image, conf, iou):
+        dets = [{"class_name": "insulator", "confidence": 0.90, "bbox": [20, 20, 300, 260]}]
+        if float(image.mean()) > 40:
+            dets.append({"class_name": "defect", "confidence": 0.82, "bbox": [100, 100, 180, 160]})
+        return dets, {"weights": "fake.onnx", "imgsz": 640, "conf": conf, "iou": iou}
 
 
 class FakePredictor:
@@ -89,6 +116,90 @@ class TestInspectionService(unittest.TestCase):
         with self.assertRaises(ServiceError) as ctx:
             svc2.inspect(checkerboard_jpeg(), conf=0.6, critical_conf=0.5)
         self.assertEqual(ctx.exception.code, "invalid_critical_conf")
+
+
+class TestBatchInspectionService(unittest.TestCase):
+    def test_batch_zip_mixed_entries(self):
+        svc = InspectionService(BrightnessPredictor(), weights_name="fake.onnx")
+        archive = make_zip({
+            "batch/018.jpg": checkerboard_jpeg(),
+            "batch/0071.jpg": solid_jpeg(0),
+            "notes.txt": b"ignore me",
+            "__MACOSX/._018.jpg": checkerboard_jpeg(),
+            ".hidden.jpg": checkerboard_jpeg(),
+            "broken.jpg": b"not an image",
+        })
+        out = svc.inspect_batch_zip(archive, conf=0.35)
+        self.assertEqual([x["image"] for x in out["items"]], ["0071.jpg", "018.jpg", "broken.jpg"])
+        self.assertEqual(out["totals"], {
+            "images": 3, "processed": 2, "failed": 1,
+            "with_defect": 1, "critical": 1, "normal": 1, "annotated_files": 0,
+        })
+        by_name = {x["image"]: x for x in out["items"]}
+        self.assertTrue(by_name["018.jpg"]["ok"])
+        self.assertEqual(by_name["018.jpg"]["review_id"], "svc-0002")
+        self.assertEqual(by_name["018.jpg"]["summary"]["max_level"], "critical")
+        self.assertEqual(by_name["0071.jpg"]["review_id"], "svc-0001")
+        self.assertEqual(by_name["0071.jpg"]["summary"]["max_level"], "none")
+        self.assertFalse(by_name["broken.jpg"]["ok"])
+        self.assertEqual(by_name["broken.jpg"]["error"], "invalid_image")
+        self.assertNotIn("annotated_zip_b64", out)
+        reviews = svc.ledger.list_items()
+        self.assertEqual([x["image"] for x in reviews], ["018.jpg", "0071.jpg"])
+        self.assertTrue(out["human_review_required"])
+
+    def test_batch_include_annotated_zip(self):
+        svc = InspectionService(BrightnessPredictor(), weights_name="fake.onnx")
+        archive = make_zip({
+            "018.jpg": checkerboard_jpeg(),
+            "0071.jpg": solid_jpeg(0),
+        })
+        out = svc.inspect_batch_zip(archive, include_annotated=True)
+        self.assertEqual(out["totals"]["annotated_files"], 2)
+        raw = base64.b64decode(out["annotated_zip_b64"])
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            names = sorted(zf.namelist())
+            self.assertEqual(names, ["0071_annotated.jpg", "018_annotated.jpg"])
+            img = cv2.imdecode(np.frombuffer(zf.read("018_annotated.jpg"), np.uint8), cv2.IMREAD_COLOR)
+            self.assertIsNotNone(img)
+            self.assertEqual(img.shape[:2], (600, 800))
+
+    def test_batch_limits_and_errors(self):
+        archive = make_zip({"018.jpg": checkerboard_jpeg(), "0071.jpg": solid_jpeg(0)})
+        svc = InspectionService(BrightnessPredictor(), weights_name="fake.onnx")
+        cases = [
+            (b"not a zip", 400, "invalid_zip"),
+            (make_zip({"notes.txt": b"x"}), 400, "empty_zip"),
+            (b"", 400, "empty_zip"),
+        ]
+        for data, status, code in cases:
+            with self.subTest(code=code):
+                with self.assertRaises(ServiceError) as ctx:
+                    svc.inspect_batch_zip(data)
+                self.assertEqual((ctx.exception.status, ctx.exception.code), (status, code))
+        with self.assertRaises(ServiceError) as ctx:
+            svc.inspect_batch_zip(archive, conf=1.5)
+        self.assertEqual(ctx.exception.code, "invalid_conf")
+        small_images = InspectionService(BrightnessPredictor(), max_batch_images=1)
+        with self.assertRaises(ServiceError) as ctx:
+            small_images.inspect_batch_zip(archive)
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (413, "too_many_images"))
+        small_zip = InspectionService(BrightnessPredictor(), max_batch_upload_bytes=10)
+        with self.assertRaises(ServiceError) as ctx:
+            small_zip.inspect_batch_zip(archive)
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (413, "payload_too_large"))
+        small_uncompressed = InspectionService(BrightnessPredictor(), max_batch_uncompressed_bytes=10)
+        with self.assertRaises(ServiceError) as ctx:
+            small_uncompressed.inspect_batch_zip(make_zip({"018.jpg": checkerboard_jpeg()}))
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (413, "zip_too_large"))
+        tiny_image = InspectionService(BrightnessPredictor(), max_upload_bytes=10)
+        out = tiny_image.inspect_batch_zip(make_zip({"018.jpg": checkerboard_jpeg()}))
+        self.assertEqual(out["totals"], {
+            "images": 1, "processed": 0, "failed": 1,
+            "with_defect": 0, "critical": 0, "normal": 0, "annotated_files": 0,
+        })
+        self.assertEqual(out["items"][0]["error"], "payload_too_large")
+        self.assertEqual(tiny_image.ledger.totals()["items"], 0)
 
 
 class TestServiceHTTP(unittest.TestCase):
@@ -223,6 +334,58 @@ class TestServiceHTTP(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, status)
                 err = json.loads(ctx.exception.read())
                 self.assertEqual(err["error"], code)
+
+    def test_batch_http_flow(self):
+        archive = make_zip({"018.jpg": checkerboard_jpeg(), "0071.jpg": checkerboard_jpeg()})
+        req = urllib.request.Request(
+            self.url("/api/inspect_batch?conf=0.35"),
+            data=archive, method="POST",
+            headers={"Content-Type": "application/zip"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as r:
+            out = json.loads(r.read())
+        self.assertEqual(r.status, 200)
+        self.assertEqual(out["totals"]["images"], 2)
+        self.assertEqual(out["totals"]["processed"], 2)
+        self.assertEqual(out["totals"]["with_defect"], 2)
+        self.assertEqual([x["review_id"] for x in out["items"]], ["svc-0001", "svc-0002"])
+        with urllib.request.urlopen(self.url("/api/reviews"), timeout=5) as r:
+            reviews = json.loads(r.read())
+        self.assertEqual(reviews["totals"]["items"], 2)
+
+        req = urllib.request.Request(
+            self.url("/api/inspect_batch?include_annotated=1"),
+            data=make_zip({"018.jpg": checkerboard_jpeg()}), method="POST",
+            headers={"Content-Type": "application/zip"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as r:
+            out = json.loads(r.read())
+        self.assertEqual(out["totals"]["annotated_files"], 1)
+        self.assertIn("annotated_zip_b64", out)
+        with urllib.request.urlopen(self.url("/health"), timeout=5) as r:
+            health = json.loads(r.read())
+        self.assertIn("inspect_batch", health["endpoints"])
+        self.assertEqual(health["max_batch_images"], 50)
+
+    def test_batch_http_errors(self):
+        archive = make_zip({"018.jpg": checkerboard_jpeg()})
+        cases = [
+            ("/api/inspect_batch", archive, "text/plain", 415, "unsupported_media_type"),
+            ("/api/inspect_batch", b"not a zip", "application/zip", 400, "invalid_zip"),
+            ("/api/inspect_batch", make_zip({"readme.txt": b"x"}), "application/zip", 400, "empty_zip"),
+            ("/api/inspect_batch?conf=abc", archive, "application/zip", 400, "invalid_query"),
+            ("/api/inspect_batch?conf=0.6&critical_conf=0.5", archive, "application/zip", 400, "invalid_critical_conf"),
+        ]
+        for path, payload, ctype, status, code in cases:
+            with self.subTest(path=path, code=code):
+                req = urllib.request.Request(
+                    self.url(path), data=payload, method="POST",
+                    headers={"Content-Type": ctype},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, status)
+                self.assertEqual(json.loads(ctx.exception.read())["error"], code)
 
     def test_unknown_path(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:

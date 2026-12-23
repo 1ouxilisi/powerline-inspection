@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + 服务端复核台账（JSON 导出，可选落盘）；2×2 重叠切片融合实验；57 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；2×2 重叠切片融合实验；62 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -24,7 +24,7 @@
 - **多帧时序聚合**：`inspect_sequence.py` 把相邻帧同类事件按 IoU / 中心距贪心关联成 track，输出 `sequence_report.json` 与时间线看板（演示序列由同一张样例图平移裁剪，仅验证聚合/去重逻辑）
 - **统一复核单**：把轨道 A 与轨道 B 的批处理 JSON 汇总为同一 HTML 复核队列（按分数/置信度展示排序，显式标注不同数据源与人工复核要求）
 - **图像质量前置检查**：单图与批处理在推理前计算分辨率、拉普拉斯清晰度与曝光统计，在逐图报告写 `image_quality`、批量看板标出质量提示；阈值是工程初值，仅提示人工优先查看，不拦截流程
-- **本地 HTTP 服务**：`serve_insulator.py` 加载一次权重，提供 `GET /` 上传页、`GET /health` 与 `POST /api/inspect`（图片二进制 → 标注图 + JSON），标准库实现，无 Web 框架依赖；附带单进程复核台账（`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export`，可选 `--review-log` 原子写 JSON 文件）；仅本地演示，无鉴权/HTTPS/队列/多用户工单
+- **本地 HTTP 服务**：`serve_insulator.py` 加载一次权重，提供 `GET /` 上传页、`GET /health`、`POST /api/inspect`（单图）与 `POST /api/inspect_batch`（ZIP 内存解压逐张推理，上限 50 张 / 32 MB，可选返回标注图 ZIP），标准库实现，无 Web 框架依赖；附带单进程复核台账（`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export`，可选 `--review-log` 原子写 JSON 文件）；仅本地演示，无鉴权/HTTPS/队列/多用户工单
 - 附带真实样例的端到端演示与单元测试
 
 ## 快速开始
@@ -43,7 +43,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 57 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 62 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -125,7 +125,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 57/57 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6） |
+| 单测 | 62/62 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 8 + 复核台账 6 + 批量检测 5） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -248,9 +248,9 @@ python3 inspect_insulator_ensemble.py \
 python3 eval_insulator_ensemble.py   # 复跑完整 val 与 overlap 敏感性，写入 docs/cplid_ensemble_val.json
 ```
 
-### 本地 HTTP 推理服务（上传页 + JSON API + 复核台账）
+### 本地 HTTP 推理服务（上传页 + JSON API + ZIP 批量 + 复核台账）
 
-`serve_insulator.py` 把轨道 B 权重包成本地可调用的服务：`GET /` 是单文件上传页，`POST /api/inspect` 接收图片二进制、返回 `review_id` / `summary` / `defect_events` / `insulator_events` / `image_quality` / 标注图 Base64 与 `human_review_required: true`；`GET /health` 用于探活。下方复核台账通过 `GET /api/reviews`、`POST /api/reviews/{id}/status`（`pending` / `verified` / `flagged` + 可选备注 ≤200 字）与 `GET /api/reviews/export` 记录并导出复核状态；传 `--review-log <json>` 时每次变更原子写盘、重启恢复，默认只存内存。用标准库 `ThreadingHTTPServer` 实现，进程内加载一次权重并用锁串行推理；接口与错误码见 [`docs/API_SERVICE.md`](docs/API_SERVICE.md)。
+`serve_insulator.py` 把轨道 B 权重包成本地可调用的服务：`GET /` 是单文件上传页，`POST /api/inspect` 接收图片二进制、返回 `review_id` / `summary` / `defect_events` / `insulator_events` / `image_quality` / 标注图 Base64 与 `human_review_required: true`；`POST /api/inspect_batch` 接收 ZIP（`application/zip`），在内存中按扩展名筛图并逐张推理（最多 50 张、ZIP ≤32 MB、解压总量 ≤128 MB），坏图记为失败项不中断整批，可选 `include_annotated=1` 返回标注图 ZIP Base64；`GET /health` 用于探活。下方复核台账通过 `GET /api/reviews`、`POST /api/reviews/{id}/status`（`pending` / `verified` / `flagged` + 可选备注 ≤200 字）与 `GET /api/reviews/export` 记录并导出复核状态；传 `--review-log <json>` 时每次变更原子写盘、重启恢复，默认只存内存。用标准库 `ThreadingHTTPServer` 实现，进程内加载一次权重并用锁串行推理；接口与错误码见 [`docs/API_SERVICE.md`](docs/API_SERVICE.md)。
 
 ```bash
 python3 serve_insulator.py --weights /path/to/cplid_y11n_640.onnx --port 8000 \
@@ -266,7 +266,9 @@ curl -s -X POST -H 'Content-Type: application/json' \
 
 ![本地推理服务复核台账](docs/service_review_screenshot.png)
 
-本地用 ONNX 权重实测：`018.jpg` 返回 2 个 defect（1 critical + 1 warn）与 1 条 insulator，`036.jpg` 返回 0 defect，`0071.jpg` 正常图返回 0 defect，非图片字节返回 HTTP 400 `invalid_image`——与批量入口同口径，服务化没有改变模型行为。台账实测登记 4 条（018、036、0071 与浏览器再次上传 018），经 `curl` 与页面分别标记为已复核/存疑、重启后从 JSON 文件恢复，导出 `totals = items 4 / pending 2 / verified 1 / flagged 1 / with_defect 2 / critical 2 / normal 2`。该服务仅作本地演示与接口验证，不做鉴权、HTTPS、限流、并发队列或多用户工单，不是生产部署；单测用假预测器覆盖 HTTP 服务 8 项与复核台账 6 项，不依赖权重。
+![本地推理服务 ZIP 批量检测](docs/service_batch_screenshot.png)
+
+本地用 ONNX 权重实测：`018.jpg` 返回 2 个 defect（1 critical + 1 warn）与 1 条 insulator，`036.jpg` 返回 0 defect，`0071.jpg` 正常图返回 0 defect，非图片字节返回 HTTP 400 `invalid_image`——与批量入口同口径，服务化没有改变模型行为。台账实测登记 4 条（018、036、0071 与浏览器再次上传 018），经 `curl` 与页面分别标记为已复核/存疑、重启后从 JSON 文件恢复，导出 `totals = items 4 / pending 2 / verified 1 / flagged 1 / with_defect 2 / critical 2 / normal 2`。ZIP 批量实测（3 张验证图 + `broken.jpg` 坏图 + 文本 + `__MACOSX` 条目）：`totals = images 4 / processed 3 / failed 1 / with_defect 1 / critical 1 / normal 2 / annotated_files 3`，`notes.txt` 与 `__MACOSX` 被跳过，坏图返回失败项，成功项 `0071 svc-0001 / 018 svc-0002 / 036 svc-0003` 登记台账；浏览器同一 ZIP 显示“完成：处理 3 / 4，失败 1，缺陷图 1，严重 1，正常 2”。该服务仅作本地演示与接口验证，不做鉴权、HTTPS、限流、并发队列或多用户工单，不是生产部署；单测用假预测器覆盖 HTTP 服务 8 项、复核台账 6 项与批量检测 5 项，不依赖权重。
 
 ## 风险规则（v0.1，确定性）
 
@@ -314,7 +316,7 @@ powerline-inspection/
 ├── build_failure_gallery.py      # CPLID 已知失败样例页（叠加 GT 框）
 ├── inspect_insulator_ensemble.py # 轨道 B：全图 + 2×2 重叠切片融合巡检（实验分支）
 ├── eval_insulator_ensemble.py    # 轨道 B：完整 val 融合核对 + overlap 敏感性
-├── serve_insulator.py            # 轨道 B：本地 HTTP 推理服务（上传页 + /api/inspect + 复核台账）
+├── serve_insulator.py            # 轨道 B：本地 HTTP 推理服务（上传页 + 单图/ZIP 批量 + 复核台账）
 ├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
 ├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
 ├── verify_onnx_batch.py          # 轨道 B：ONNX 完整验证集批量运行点核对
@@ -339,13 +341,13 @@ powerline-inspection/
 │   ├── insulator.py              # 绝缘子/缺陷报告规则
 │   ├── insulator_batch.py        # 轨道 B 批处理汇总、CSV 与 HTML 看板渲染
 │   ├── sequence.py               # 多帧事件关联、track 汇总与时间线 HTML
-│   ├── service.py                # 本地 HTTP 服务与上传页（标准库）
+│   ├── service.py                # 本地 HTTP 服务与上传页（单图 + ZIP 批量，标准库）
 │   ├── review_ledger.py          # 服务端复核台账（内存 + 可选 JSON 原子落盘）
 │   └── sortie.py                 # 统一复核队列、汇总 JSON 与 HTML 渲染
 ├── scripts/
 │   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 57 项单测（无需加载权重）
+├── tests/                        # 62 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
