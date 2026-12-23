@@ -88,6 +88,20 @@ def main() -> None:
     assert onnx_batch["compared_to_pytorch"]["defect_operating_point_match"] is True
     assert onnx_batch["ground_truth_check"]["detected_defect_images"] == 48
     assert onnx_batch["ground_truth_check"]["normal_images_flagged"] == 0
+    ensemble = load("docs/cplid_ensemble_val.json")
+    assert ensemble["config"]["tiles"] == "2x2"
+    assert ensemble["config"]["overlap"] == 0.3
+    eg = ensemble["ground_truth_check"]
+    assert eg["detected_defect_images"] == 50
+    assert eg["normal_images_flagged"] == 0
+    assert eg["predicted_defect_boxes"] == 50
+    assert eg["true_positive_defect_boxes"] == 50
+    assert eg["false_positive_defect_boxes"] == 0
+    assert eg["missed_defect_images"] == []
+    sens = ensemble["overlap_sensitivity"]["predicted_defect_boxes_by_overlap"]
+    assert sens["0.30"]["036"] == 1 and sens["0.30"]["055"] == 1
+    assert sens["0.20"]["036"] == 0 and sens["0.20"]["055"] == 0
+    assert "不能把" in ensemble.get("scope_note", "")
 
     pdf = (ROOT / "docs/powerline-inspection-one-pager.pdf").read_bytes()
     assert pdf.startswith(b"%PDF"), "one-pager is not a PDF"

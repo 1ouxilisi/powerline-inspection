@@ -64,6 +64,47 @@ def predict_with_model(
     return dets, meta
 
 
+def predict_boxes_with_model(
+    model,
+    image: Any,
+    *,
+    weights_name: str = "",
+    imgsz: int = 640,
+    conf: float = 0.05,
+    iou: float = 0.7,
+    max_det: int = 300,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """用已加载模型推理 BGR ndarray 或图像路径，返回检测列表与元数据。"""
+    results = model.predict(
+        source=image, imgsz=imgsz, conf=conf, iou=iou,
+        max_det=max_det, verbose=False,
+    )
+    names: dict[int, str] = {}
+    dets: list[dict[str, Any]] = []
+    if results:
+        r = results[0]
+        names = {int(k): str(v) for k, v in r.names.items()}
+        if r.boxes is not None and len(r.boxes) > 0:
+            xyxy = r.boxes.xyxy.cpu().numpy()
+            cls = r.boxes.cls.cpu().numpy().astype(int)
+            confs = r.boxes.conf.cpu().numpy()
+            for box, c, p in zip(xyxy, cls, confs):
+                dets.append({
+                    "class_name": names.get(int(c), str(int(c))),
+                    "confidence": float(p),
+                    "bbox": [float(v) for v in box],
+                })
+    meta = {
+        "weights": weights_name,
+        "imgsz": imgsz,
+        "conf": conf,
+        "iou": iou,
+        "max_det": max_det,
+        "names": names,
+    }
+    return dets, meta
+
+
 def predict_detections(weights: str, image_path: str, *, imgsz: int = 960,
                        conf: float = 0.25, iou: float = 0.7,
                        max_det: int = 300) -> tuple[list[dict[str, Any]], dict[str, Any]]:

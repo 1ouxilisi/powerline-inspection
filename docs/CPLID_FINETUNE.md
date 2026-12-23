@@ -148,6 +148,12 @@ python3 inspect_insulator_batch.py \
 
 `build_failure_gallery.py` 从完整验证集 ONNX 批量输出中抽取 3 个已知问题生成可复核页面（`demo/failure_cases/`）：`036`、`055` 漏检（真值 1 个 defect 框、模型 0 个），`018` 多框（真值 1 个、模型 2 个：0.86 critical + 0.39 warn）；在模型标注图上叠加青色 GT defect 框。说明小目标缺陷在 640 分辨率下仍会漏检，同一缺陷附近也可能重复出框；下一步可评估更高分辨率切片或难例重采样，但当前不为了 2 张图调参掩盖问题。
 
+### 实验分支：2×2 重叠切片融合（不作为默认）
+
+`inspect_insulator_ensemble.py` 对每张图做 1 次全图 + 4 次 2×2 重叠切片推理，切片 defect 需满足「≥2 切片且平均支持置信度 ≥ 0.50」或「全图同位置已有候选」才保留，再按 IoU 0.50 合并。完整 170 张验证集（conf 0.35、overlap 0.30）结果见 `docs/cplid_ensemble_val.json`：50/50 缺陷图、0/120 正常图告警、50 个 defect 框 = 50 TP + 0 FP（相对基线 48/50、49 框 = 48 TP + 1 FP）。
+
+**注意**：融合配置与 `overlap=0.30` 是在同一个 170 张验证集上选择的，没有独立测试集；overlap 敏感性抽查（0.20–0.40）显示 `036`、`055` 的检出会在 0 和 1 之间翻转（0.30 同时检出，0.32 只找回 055，0.20/0.25/0.35/0.40 两者都漏），说明小缺陷检出对切片几何很脆弱。因此默认批处理仍保留单次整图基线，融合只作实验分支，不能把 50/50 当作泛化结论。170 张批量墙钟 99.6 s（≈586 ms/张，包含读图、5 次 ONNX 推理、融合、标注与 JSON 写入；4 vCPU 主机 CPU，非边缘设备）。
+
 ```bash
 python3 build_failure_gallery.py \
   --annotated-dir /tmp/cplid_onnx_batch/items \

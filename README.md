@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；38 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；2×2 重叠切片融合实验；43 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -42,7 +42,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 38 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 43 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 的汇总数字、HTML 本地链接和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -64,7 +64,7 @@ bash scripts/rebuild_demos.sh
 python3 scripts/check_demo_artifacts.py
 ```
 
-该脚本校验五个演示 JSON 的关键汇总、5 个看板的 52 处本地链接、复核单轨道筛选/多帧/失败样例入口与一页纸 PDF 是否仍为 1 页；CI 也会执行它。
+该脚本校验五个演示 JSON 的关键汇总、5 个看板的 52 处本地链接、复核单轨道筛选/多帧/失败样例入口、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -124,7 +124,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 38/38 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6） |
+| 单测 | 43/43 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -227,6 +227,26 @@ python3 build_failure_gallery.py \
 
 ![已知失败样例](demo/failure_cases/dashboard_screenshot.png)
 
+### 实验分支：2×2 重叠切片融合（不作为默认）
+
+针对 `036/055` 小缺陷漏检与 `018` 多框，新增 `inspect_insulator_ensemble.py` 与 `powerline_inspect/ensemble.py`：每张图跑 1 次全图 + 4 次 2×2 重叠切片（candidate conf 0.05），切片 defect 仅在「至少 2 个切片高置信共识（平均支持置信度 ≥ 0.50）」或「全图同位置已有候选」时保留，再按 IoU 0.50 做 NMS 合并。
+
+| 口径（同一 170 张 CPLID 验证集，conf 0.35） | 单次整图基线（默认） | 2×2 切片融合（overlap 0.30，实验） |
+|---|---|---|
+| 缺陷图检出 | 48 / 50 | 50 / 50 |
+| 正常图误报 | 0 / 120 | 0 / 120 |
+| defect 框（TP / FP） | 49（48 / 1，018 多 1 框） | 50（50 / 0） |
+
+**但这不是可以拿来吹的 50/50**：配置和阈值是在同一验证集上选的，没有独立测试集；overlap 敏感性抽查显示 `036`、`055` 的检出在 overlap 0.20–0.40 之间会从 0 翻到 1（只有 0.30 同时检出，0.32 只找回 055，0.20/0.25/0.35/0.40 两者都漏），说明小缺陷检出对切片几何很脆弱。因此默认批量入口仍保留单次整图基线，融合只作为实验分支，`docs/cplid_ensemble_val.json` 同时记录指标与敏感性表；170 张批量墙钟 99.6 s（≈586 ms/张，含 5 次 ONNX 推理、融合与标注写入，4 vCPU 主机 CPU，非边缘设备）。
+
+```bash
+python3 inspect_insulator_ensemble.py \
+  --images-dir /path/to/cplid_val_images \
+  --weights /path/to/cplid_y11n_640.onnx \
+  --out-dir /tmp/cplid_ensemble --imgsz 640 --conf 0.35 --tiles 2x2 --overlap 0.30
+python3 eval_insulator_ensemble.py   # 复跑完整 val 与 overlap 敏感性，写入 docs/cplid_ensemble_val.json
+```
+
 ## 风险规则（v0.1，确定性）
 
 基础分：`score = 100 × class_weight × confidence × proximity`
@@ -271,6 +291,8 @@ powerline-inspection/
 ├── inspect_sequence.py           # 轨道 A：多帧时序聚合（IoU/中心距关联）
 ├── build_sortie_report.py        # 两轨批处理结果汇总为统一复核单（不重新推理）
 ├── build_failure_gallery.py      # CPLID 已知失败样例页（叠加 GT 框）
+├── inspect_insulator_ensemble.py # 轨道 B：全图 + 2×2 重叠切片融合巡检（实验分支）
+├── eval_insulator_ensemble.py    # 轨道 B：完整 val 融合核对 + overlap 敏感性
 ├── export_cplid_onnx.py          # 轨道 B：导出静态 640 ONNX
 ├── eval_cplid_onnx.py            # 轨道 B：ONNX 全验证集精度核对
 ├── verify_onnx_batch.py          # 轨道 B：ONNX 完整验证集批量运行点核对
@@ -299,7 +321,7 @@ powerline-inspection/
 ├── scripts/
 │   ├── rebuild_demos.sh          # 一键重建四个演示目录（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 38 项单测（无需加载权重）
+├── tests/                        # 43 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制

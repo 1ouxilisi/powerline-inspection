@@ -1,0 +1,103 @@
+{
+  "weights": "cplid_y11n_640.onnx",
+  "config": {
+    "tiles": "2x2",
+    "overlap": 0.3,
+    "imgsz": 640,
+    "candidate_conf": 0.05,
+    "final_conf": 0.35,
+    "inference_iou": 0.7,
+    "support_floor": 0.25,
+    "min_support": 2,
+    "mean_support_target": 0.5,
+    "nms_iou": 0.5
+  },
+  "wall_time_sec": 99.6,
+  "wall_ms_per_image": 586.2,
+  "timing_scope": "包含读图、1 次全图 + 4 次切片 ONNX 推理、融合、标注图与 JSON 写入；4 vCPU 主机 CPU，不是边缘设备实测。",
+  "ground_truth_check": {
+    "defect_images": 50,
+    "detected_defect_images": 50,
+    "missed_defect_images": [],
+    "normal_images": 120,
+    "normal_images_flagged": 0,
+    "flagged_normal_images": [],
+    "defect_boxes": 50,
+    "predicted_defect_boxes": 50,
+    "true_positive_defect_boxes": 50,
+    "false_positive_defect_boxes": 0,
+    "false_negative_defect_boxes": 0,
+    "extra_defect_boxes_by_image": {}
+  },
+  "compared_to_baseline": {
+    "file": "docs/cplid_onnx_val_batch.json",
+    "baseline": {
+      "detected_defect_images": 48,
+      "normal_images_flagged": 0,
+      "predicted_defect_boxes": 49,
+      "true_positive_defect_boxes": 48,
+      "false_positive_defect_boxes": 1,
+      "missed_defect_images": [
+        "036",
+        "055"
+      ]
+    },
+    "delta_detected_defect_images": 2,
+    "delta_false_positive_defect_boxes": -1
+  },
+  "overlap_sensitivity": {
+    "scope": "仅抽查 6 个关键样本（036/055/018/164/238/3366），值为融合后 defect 框数；同一 170 张验证集上选择 overlap=0.30，未设独立测试集。",
+    "predicted_defect_boxes_by_overlap": {
+      "0.20": {
+        "036": 0,
+        "055": 0,
+        "018": 1,
+        "164": 1,
+        "238": 1,
+        "3366": 0
+      },
+      "0.25": {
+        "036": 0,
+        "055": 0,
+        "018": 1,
+        "164": 1,
+        "238": 1,
+        "3366": 0
+      },
+      "0.30": {
+        "036": 1,
+        "055": 1,
+        "018": 1,
+        "164": 1,
+        "238": 1,
+        "3366": 0
+      },
+      "0.32": {
+        "036": 0,
+        "055": 1,
+        "018": 1,
+        "164": 1,
+        "238": 1,
+        "3366": 0
+      },
+      "0.35": {
+        "036": 0,
+        "055": 0,
+        "018": 1,
+        "164": 1,
+        "238": 1,
+        "3366": 0
+      },
+      "0.40": {
+        "036": 0,
+        "055": 0,
+        "018": 1,
+        "164": 1,
+        "238": 1,
+        "3366": 0
+      }
+    }
+  },
+  "scope_note": "同一 170 张 CPLID 验证集既用于运行点扫描，也用于当前融合配置选择；没有独立测试集。overlap 敏感性显示 036/055 的检出会随切片几何在 0 与 1 之间翻转，因此不能把本页数值当作泛化精度或现场结论；默认批量入口仍保留单次整图基线，本融合仅作实验分支，所有结果均需人工复核。",
+  "human_review_required": true
+}

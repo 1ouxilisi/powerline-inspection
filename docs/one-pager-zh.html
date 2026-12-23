@@ -75,7 +75,7 @@
         <li><b>训练：</b>YOLO11n，640 输入，4 vCPU 训练 6 轮约 14 分钟；验证集 <span class="num">mAP50 0.961 / mAP50-95 0.709</span>。</li>
         <li><b>运行点：</b>扫描后选 640 / conf 0.35：50 张缺陷图检出 <span class="num">48 张</span>；170 张批量核对（PyTorch / ONNX 一致）：<span class="num">48/50 缺陷图、120 正常图 0 误报</span>，49 个 defect 框 = 48 TP + 1 FP。已导出 ONNX 10.1 MB，全验证集 mAP50 <span class="num">0.962</span> 与 PyTorch 持平，主机 CPU 4 线程单张 <span class="num">59.5 ms</span>（非边缘设备实测）。</li>
       </ul>
-      <div class="boundary">边界：验证集仅 170 张且含合成缺陷，不能代表现场泛化精度；960 输入误报反而增加，已如实记录并保留对比。</div>
+      <div class="boundary">边界：验证集仅 170 张且含合成缺陷，不能代表现场泛化精度；960 输入误报增加已如实记录；2×2 切片融合实验同验证集 50/50、0 FP，但 overlap 敏感且无独立测试集，仅作实验分支。</div>
     </div>
   </div>
 
@@ -96,7 +96,7 @@
       <div class="kicker">EVIDENCE &amp; REPRODUCIBILITY</div>
       <h2>可核验证据</h2>
       <ul>
-        <li><b>代码与文档：</b>38 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描 JSON、170 张验证集批量核对 JSON、ONNX 主机 CPU 基准 JSON 均在仓库中。</li>
+        <li><b>代码与文档：</b>43 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描 JSON、170 张验证集批量核对 JSON、ONNX 主机 CPU 基准 JSON 均在仓库中。</li>
         <li><b>在线复核看板：</b>统一队列 + 两条轨道子看板，可点击查看标注图；支持浏览器本地标记与导出复核 JSON（不写回服务器）；可从复核单进入 3 个已知失败样例（036/055 漏检、018 多框，叠加 GT 框）。</li>
         <li><b>复现口径：</b>权重与完整数据集不入库，仅保留 8 张演示标注图（5 张批量演示 + 3 张失败样例）；训练、评测、批量巡检和复核单生成脚本全部可执行。</li>
       </ul>

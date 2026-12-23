@@ -48,10 +48,13 @@ English (optional):
 > 有 `inspect_sequence.py`：把相邻帧同类事件按 IoU 与中心距贪心关联成 track，输出时间线看板；演示用同一张公开样例图平移裁剪成 3 帧，逐帧 145 个事件合并为 60 条 track（47 条跨帧持续）。这只验证关联与去重逻辑，不是真实飞行视频跟踪精度。
 
 **问：这个项目里哪部分最能代表工程能力？**
-> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出 → 38 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
+> 不是单个模型分数，而是完整闭环：数据切分与可复现训练 → 运行点扫描 → 单图/批处理 → 统一复核队列 → 浏览器本地复核状态与 JSON 导出 → 43 项无权重单测和文档限制说明。每个数字都有脚本或 JSON 出处。
 
 **问：有失败样例吗？漏检和误报在哪？**
-> 有，在在线复核单右上角“已知失败样例（2 漏检 + 1 多框）”。完整 170 张验证集里漏检 `036`、`055`（真值有 1 个 defect，模型 0 个），`018` 真值 1 个框但模型出了 2 个候选（0.86 critical + 0.39 warn，记 1 个 FP）；页面叠了青色 GT 框。我们没为了这 2 张漏检去调阈值掩盖问题，下一步会用高分辨率切片或难例重采样做消融，但前提仍是现场复核集。
+> 有，在在线复核单右上角“已知失败样例（2 漏检 + 1 多框）”。完整 170 张验证集里漏检 `036`、`055`（真值有 1 个 defect，模型 0 个），`018` 真值 1 个框但模型出了 2 个候选（0.86 critical + 0.39 warn，记 1 个 FP）；页面叠了青色 GT 框。我们没为了这 2 张漏检去调默认阈值掩盖问题。后续确实做了 2×2 重叠切片融合实验：同一 170 张验证集、overlap=0.30 时做到 50/50、0 FP，但 overlap 扫 0.20–0.40 时 `036`/`055` 的检出会在 0 和 1 之间翻转，说明小缺陷检出对切片几何很脆弱；又因为配置是在同一验证集上选的、没有独立测试集，所以融合只作为实验分支，不替换默认基线和失败样例页，详见 `docs/cplid_ensemble_val.json`。
+
+**问：切片融合为什么没有直接替换基线？**
+> 因为证据还不够硬。2×2 融合在同一 170 张验证集、overlap=0.30 时是 50/50、0 FP，但 `036`、`055` 只在特定切片几何下被检出（overlap 0.32 只找回 055，0.20/0.25/0.35/0.40 两个都漏），而且没有独立测试集；这更像“验证集上选出来的脆弱收益”，不适合包装成稳定提升。保留实验 CLI 和完整敏感性 JSON，比直接换默认入口更诚实、也更能说明评测能力。
 
 **问：推理延迟怎么样，能上边缘设备吗？**
 > 轨道 B 已导出静态 640 ONNX（10.13 MB），在 4 vCPU 主机上用 onnxruntime 测 batch=1 单张：4 线程均值 59.5 ms（P95 64.7 ms），1 线程 80.8 ms。导出后在同一 170 张验证集上复核：mAP50 0.9616、mAP50-95 0.7061，与 PyTorch 的 0.9610 / 0.7088 基本一致，defect mAP50 0.9791，说明转换没有破坏精度。并且直接用 ONNX 权重在完整 170 张验证集上按 conf=0.35 批量巡检，缺陷结果与 PyTorch 完全一致：48/50 缺陷图、120 正常图 0 误报、49 个 defect 框（48 TP + 1 FP，018 多 1 框）。但这只是主机 CPU 延迟，不是 Jetson/瑞芯微实测，也没算图像解码、存储和告警上报，不能直接说已上边缘设备。
@@ -64,10 +67,10 @@ English (optional):
 ## 4. 可直接复用的短文案
 
 **中文私信/邮件一句版**
-> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单、在线可点击复核和 38 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
+> 你好，我做了一个电力巡检视觉原型：两条独立轨道（走廊外部隐患代理 + CPLID 绝缘子缺陷微调），带批处理看板、统一复核单、在线可点击复核和 43 项测试。方便的话可以看这个在线复核页：https://1ouxilisi.github.io/powerline/ ，一页纸和代码都在里面。
 
 **English one-liner**
-> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 32 unit tests: https://1ouxilisi.github.io/powerline/
+> I built a two-track UAV power-line inspection prototype — a VisDrone corridor-hazard proxy and a CPLID insulator-defect YOLO11n fine-tune — with batch dashboards, a live review queue and 43 unit tests: https://1ouxilisi.github.io/powerline/
 
 ---
 
