@@ -137,12 +137,13 @@ python3 inspect_insulator_batch.py \
 
 ### 统一复核单（两轨汇总演示）
 
-`build_sortie_report.py` 不重新推理，只把两条轨道的 `batch_report.json` / `insulator_batch_report.json` 汇总成一份 HTML 复核单：顶部是两轨统计，下面是统一的 P1 复核队列（当前演示为 3 个走廊严重帧 + 3 个绝缘子缺陷候选图，共 6 条，带缩略图、问题、分数/置信度与原始 JSON 链接）。
+`build_sortie_report.py` 不重新推理，只把两条轨道的 `batch_report.json` / `insulator_batch_report.json`（以及可选的 `sequence_report.json`）汇总成一份 HTML 复核单：顶部是两轨统计与多帧时序入口，下面是统一的 P1 复核队列（当前演示为 3 个走廊严重帧 + 3 个绝缘子缺陷候选图，共 6 条，带缩略图、问题、分数/置信度与原始 JSON 链接）。
 
 ```bash
 python3 build_sortie_report.py \
   --corridor-report demo/batch/batch_report.json \
   --insulator-report demo/insulator_batch/insulator_batch_report.json \
+  --sequence-report demo/sequence/sequence_report.json \
   --out-dir demo/sortie_report --name demo_sortie
 ```
 

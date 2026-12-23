@@ -2,7 +2,7 @@
   "project": "powerline-uav-inspection",
   "report_type": "sortie_review",
   "name": "demo_sortie",
-  "generated_at": "2026-12-23T13:04:40",
+  "generated_at": "2026-12-23T13:17:34",
   "corridor": {
     "source_name": "demo_sortie_3_frames",
     "totals": {
@@ -118,8 +118,25 @@
     "corridor_images": 3,
     "corridor_critical": 9,
     "insulator_images": 5,
-    "insulator_with_defect": 3
+    "insulator_with_defect": 3,
+    "sequence_frames": 3,
+    "sequence_tracks": 60,
+    "sequence_persistent": 47
   },
   "human_review_required": true,
-  "scope_note": "本复核单将两个独立演示批次的输出汇总到同一页面，仅用于演示统一复核入口；轨道 A 是 VisDrone 交通目标走廊代理，轨道 B 是 CPLID 公开数据集微调结果，两者不是同一次真实巡检，指标不混用，所有条目均需人工复核。"
+  "scope_note": "本复核单将两个独立演示批次的输出汇总到同一页面，仅用于演示统一复核入口；轨道 A 是 VisDrone 交通目标走廊代理，轨道 B 是 CPLID 公开数据集微调结果，两者不是同一次真实巡检，指标不混用，所有条目均需人工复核。 多帧时序串联仅用于验证跨帧关联与去重逻辑，不是真实飞行视频，也不代表多目标跟踪精度。",
+  "sequence": {
+    "source_name": "demo_pan_3_frames",
+    "totals": {
+      "frames": 3,
+      "frames_with_critical": 3,
+      "events": 145,
+      "tracks": 60,
+      "persistent_tracks": 47,
+      "critical_tracks": 9,
+      "merged_events": 85
+    },
+    "dashboard_rel": "../sequence/index.html",
+    "report_rel": "../sequence/sequence_report.json"
+  }
 }

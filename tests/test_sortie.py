@@ -86,6 +86,7 @@ class TestSortie(unittest.TestCase):
         self.assertEqual(report["totals"], {
             "queued": 5, "corridor_images": 3, "corridor_critical": 3,
             "insulator_images": 5, "insulator_with_defect": 2,
+            "sequence_frames": 0, "sequence_tracks": 0, "sequence_persistent": 0,
         })
         self.assertTrue(report["human_review_required"])
         self.assertIn("不是同一次真实巡检", report["scope_note"])
@@ -109,6 +110,13 @@ class TestSortie(unittest.TestCase):
         self.assertIn('class="review-status status-pending"', html)
         self.assertIn("localStorage", html)
         self.assertIn("导出复核 JSON", html)
+        seq = {"name": "seq", "totals": {"frames": 3, "events": 10, "tracks": 4,
+                                         "persistent_tracks": 2, "merged_events": 6}}
+        report_seq = build_sortie_report(corridor, insulator, sequence=seq, name="s")
+        html_seq = render_sortie_html(report_seq)
+        self.assertIn("多帧时序：3 帧 / 10 事件 → 4 条 track", html_seq)
+        self.assertIn('href="../sequence/index.html"', html_seq)
+        self.assertEqual(report_seq["totals"]["sequence_frames"], 3)
 
     def test_write_outputs_and_empty_queue(self):
         corridor, insulator = self.make_reports()

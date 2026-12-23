@@ -29,6 +29,7 @@
   .track { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
   .track h2 { font-size:15px; margin:0 0 6px; }
   .track p { color:var(--muted); font-size:12px; line-height:1.6; margin:0 0 8px; }
+  .track p.seq-line { color:#b7c7dc; margin-top:-2px; }
   .track .links a { color:var(--info); font-size:12px; text-decoration:none; margin-right:12px; }
   .section-title { font-size:15px; margin:0 0 8px; }
   .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }
@@ -75,7 +76,7 @@
   <header>
     <div class="kicker">Powerline Inspection · Unified Review Queue</div>
     <h1>电力巡检复核单 · demo_sortie</h1>
-    <p class="sub">生成时间：2026-12-23T13:04:40 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
+    <p class="sub">生成时间：2026-12-23T13:17:34 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
   </header>
 
   <div class="cards">
@@ -85,13 +86,14 @@
     <div class="card"><span class="label">人工复核</span><span class="value" style="color:var(--warn)">必需</span><span class="hint">非生产验收结论</span></div>
   </div>
 
-  <div class="warnbox">本复核单将两个独立演示批次的输出汇总到同一页面，仅用于演示统一复核入口；轨道 A 是 VisDrone 交通目标走廊代理，轨道 B 是 CPLID 公开数据集微调结果，两者不是同一次真实巡检，指标不混用，所有条目均需人工复核。</div>
+  <div class="warnbox">本复核单将两个独立演示批次的输出汇总到同一页面，仅用于演示统一复核入口；轨道 A 是 VisDrone 交通目标走廊代理，轨道 B 是 CPLID 公开数据集微调结果，两者不是同一次真实巡检，指标不混用，所有条目均需人工复核。 多帧时序串联仅用于验证跨帧关联与去重逻辑，不是真实飞行视频，也不代表多目标跟踪精度。</div>
 
   <div class="tracks">
     <div class="track">
       <h2>轨道 A · 走廊外部隐患</h2>
       <p>批次：demo_sortie_3_frames · 命中 84 个事件（严重 9 / 关注 13 / 提示 62）· 含严重事件图像 3 张。</p>
-      <div class="links"><a href="../batch/index.html">打开走廊巡检看板 ↗</a><a href="../batch/batch_report.json">原始 JSON ↗</a></div>
+      <p class="seq-line">多帧时序：3 帧 / 145 事件 → 60 条 track（47 条跨帧持续，合并 85 个重复事件）。</p>
+      <div class="links"><a href="../sequence/index.html">多帧时序看板 ↗</a><a href="../sequence/sequence_report.json">时序 JSON ↗</a><a href="../batch/index.html">打开走廊巡检看板 ↗</a><a href="../batch/batch_report.json">原始 JSON ↗</a></div>
     </div>
     <div class="track">
       <h2>轨道 B · 绝缘子缺陷候选</h2>

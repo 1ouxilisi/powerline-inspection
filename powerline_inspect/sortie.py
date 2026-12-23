@@ -79,10 +79,12 @@ def build_sortie_report(
     corridor: dict[str, Any],
     insulator: dict[str, Any],
     *,
+    sequence: dict[str, Any] | None = None,
     name: str = "demo_sortie",
     generated_at: str = "",
     corridor_root: str = "../batch",
     insulator_root: str = "../insulator_batch",
+    sequence_root: str = "../sequence",
     max_each: int = 4,
 ) -> dict[str, Any]:
     queue = pick_review_queue(
@@ -91,7 +93,17 @@ def build_sortie_report(
     )
     c_tot = corridor.get("totals", {})
     i_tot = insulator.get("totals", {})
-    return {
+    sequence_block = None
+    seq_tot: dict[str, Any] = {}
+    if sequence is not None:
+        seq_tot = sequence.get("totals", {})
+        sequence_block = {
+            "source_name": sequence.get("name", ""),
+            "totals": seq_tot,
+            "dashboard_rel": f"{sequence_root.rstrip('/')}/index.html",
+            "report_rel": f"{sequence_root.rstrip('/')}/sequence_report.json",
+        }
+    report = {
         "project": "powerline-uav-inspection",
         "report_type": "sortie_review",
         "name": name,
@@ -117,6 +129,9 @@ def build_sortie_report(
             "corridor_critical": int(c_tot.get("critical", 0)),
             "insulator_images": int(i_tot.get("images", 0)),
             "insulator_with_defect": int(i_tot.get("with_defect", 0)),
+            "sequence_frames": int(seq_tot.get("frames", 0)),
+            "sequence_tracks": int(seq_tot.get("tracks", 0)),
+            "sequence_persistent": int(seq_tot.get("persistent_tracks", 0)),
         },
         "human_review_required": True,
         "scope_note": (
@@ -126,6 +141,13 @@ def build_sortie_report(
             "所有条目均需人工复核。"
         ),
     }
+    if sequence_block is not None:
+        report["sequence"] = sequence_block
+        report["scope_note"] += (
+            " 多帧时序串联仅用于验证跨帧关联与去重逻辑，不是真实飞行视频，"
+            "也不代表多目标跟踪精度。"
+        )
+    return report
 
 
 def _badge(track: str) -> str:
@@ -218,6 +240,20 @@ def render_sortie_html(report: dict[str, Any]) -> str:
     c = report["corridor"]
     i = report["insulator"]
     ct, it = c["totals"], i["totals"]
+    seq = report.get("sequence")
+    seq_html = ""
+    seq_links = ""
+    if seq:
+        st = seq.get("totals", {})
+        seq_html = (
+            f'<p class="seq-line">多帧时序：{st.get("frames", 0)} 帧 / {st.get("events", 0)} 事件 → '
+            f'{st.get("tracks", 0)} 条 track（{st.get("persistent_tracks", 0)} 条跨帧持续，'
+            f'合并 {st.get("merged_events", 0)} 个重复事件）。</p>'
+        )
+        seq_links = (
+            f'<a href="{html.escape(seq.get("dashboard_rel", ""))}">多帧时序看板 ↗</a>'
+            f'<a href="{html.escape(seq.get("report_rel", ""))}">时序 JSON ↗</a>'
+        )
     rows: list[str] = []
     for idx, item in enumerate(report["review_queue"], start=1):
         item_id = html.escape(str(item["id"]), quote=True)
@@ -273,6 +309,7 @@ def render_sortie_html(report: dict[str, Any]) -> str:
   .track {{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }}
   .track h2 {{ font-size:15px; margin:0 0 6px; }}
   .track p {{ color:var(--muted); font-size:12px; line-height:1.6; margin:0 0 8px; }}
+  .track p.seq-line {{ color:#b7c7dc; margin-top:-2px; }}
   .track .links a {{ color:var(--info); font-size:12px; text-decoration:none; margin-right:12px; }}
   .section-title {{ font-size:15px; margin:0 0 8px; }}
   .table-wrap {{ background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }}
@@ -335,7 +372,8 @@ def render_sortie_html(report: dict[str, Any]) -> str:
     <div class="track">
       <h2>轨道 A · 走廊外部隐患</h2>
       <p>批次：{html.escape(str(c.get("source_name", "—")))} · 命中 {ct.get("events", 0)} 个事件（严重 {ct.get("critical", 0)} / 关注 {ct.get("warn", 0)} / 提示 {ct.get("info", 0)}）· 含严重事件图像 {c.get("images_with_critical", 0)} 张。</p>
-      <div class="links"><a href="{html.escape(c.get("dashboard_rel", ""))}">打开走廊巡检看板 ↗</a><a href="{html.escape(c.get("report_rel", ""))}">原始 JSON ↗</a></div>
+      {seq_html}
+      <div class="links">{seq_links}<a href="{html.escape(c.get("dashboard_rel", ""))}">打开走廊巡检看板 ↗</a><a href="{html.escape(c.get("report_rel", ""))}">原始 JSON ↗</a></div>
     </div>
     <div class="track">
       <h2>轨道 B · 绝缘子缺陷候选</h2>
