@@ -121,14 +121,14 @@ PAGE_HTML = """<!doctype html>
     </div>
     <div style="overflow:auto; margin-top:10px">
       <table>
-        <thead><tr><th>编号</th><th>图片</th><th>级别</th><th>缺陷 / 严重 / 关注</th><th>质量</th><th>复核状态</th><th>备注</th><th></th></tr></thead>
+        <thead><tr><th>编号 / 轨道</th><th>图片</th><th>级别</th><th>摘要</th><th>质量</th><th>复核状态</th><th>备注</th><th></th></tr></thead>
         <tbody id="review-body"><tr><td colspan="8" class="status">加载中…</td></tr></tbody>
       </table>
     </div>
     <p class="status" style="margin:10px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。无鉴权，仅本机演示。</p>
   </div>
 
-  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
+  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health<!--CORRIDOR_LINK-->。<br>
   边界：仅在 CPLID 公开数据集微调权重上做本地演示；缺陷部分含合成图像，验证集仅 170 张；服务未做鉴权/HTTPS/并发队列/多用户工单，不用于生产。</footer>
 </div>
 <script>
@@ -196,7 +196,8 @@ function cell(text, cls) {
 function levelLabel(level) {
   if (level === 'critical') return '严重';
   if (level === 'warn') return '关注';
-  return '无缺陷';
+  if (level === 'info') return '提示';
+  return '无';
 }
 async function loadReviews() {
   try {
@@ -214,12 +215,12 @@ async function loadReviews() {
     }
     data.items.forEach(item => {
       const tr = document.createElement('tr');
-      tr.appendChild(cell(item.review_id));
+      tr.appendChild(cell(item.review_id + ' · ' + (item.track === 'corridor' ? 'A' : 'B')));
       tr.appendChild(cell(item.image));
       const lv = cell(levelLabel(item.level));
       lv.className = item.level === 'critical' ? 'crit' : (item.level === 'warn' ? 'warn' : 'ok');
       tr.appendChild(lv);
-      tr.appendChild(cell(item.defect_count + ' / ' + item.critical_count + ' / ' + item.warn_count));
+      tr.appendChild(cell(item.detail || ''));
       const q = item.image_quality || {};
       tr.appendChild(cell(q.status === 'ok' ? '正常' : ((q.warning_codes || []).join(' / ') || '—')));
       const stTd = document.createElement('td');
@@ -572,8 +573,14 @@ def create_server(
     host: str,
     port: int,
     service: InspectionService,
+    corridor_service: Any = None,
 ) -> ThreadingHTTPServer:
-    """创建可测试的本地 HTTP 服务（create_server 后调用 serve_forever）。"""
+    """创建可测试的本地 HTTP 服务（create_server 后调用 serve_forever）。
+
+    corridor_service 可选：传入 CorridorInspectionService 时启用轨道 A 页面与接口，
+    并与 service 共用同一复核台账。
+    """
+    from .corridor_service import CORRIDOR_PAGE_HTML, MAX_CORRIDOR_JSON_BYTES
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "PowerlineInspect/1.0"
@@ -606,33 +613,57 @@ def create_server(
         def do_GET(self) -> None:  # noqa: N802
             path = urlparse(self.path).path
             if path == "/":
-                self._send(200, PAGE_HTML.encode("utf-8"), "text/html; charset=utf-8")
+                page = PAGE_HTML
+                link = (
+                    ' · <a href="/corridor" style="color:#58c4ff">轨道 A 走廊检测页 →</a>'
+                    if corridor_service is not None else ""
+                )
+                page = page.replace("<!--CORRIDOR_LINK-->", link)
+                self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/corridor":
+                if corridor_service is None:
+                    self._json(503, {"error": "track_disabled", "message": "未配置轨道 A 权重"})
+                else:
+                    self._send(200, CORRIDOR_PAGE_HTML.encode("utf-8"), "text/html; charset=utf-8")
             elif path == "/health":
-                self._json(200, {
+                endpoints = {
+                    "upload_page": "/",
+                    "inspect": "POST /api/inspect",
+                    "inspect_batch": "POST /api/inspect_batch",
+                    "reviews": "GET /api/reviews",
+                    "review_status": "POST /api/reviews/{id}/status",
+                    "review_export": "GET /api/reviews/export",
+                    "health": "GET /health",
+                }
+                health: dict[str, Any] = {
                     "status": "ok",
-                    "service": "powerline-insulator-inspection",
+                    "service": "powerline-inspection-service",
                     "weights": service.weights_name,
                     "max_upload_bytes": service.max_upload_bytes,
                     "max_batch_upload_bytes": service.max_batch_upload_bytes,
                     "max_batch_images": service.max_batch_images,
+                    "corridor_enabled": corridor_service is not None,
                     "review_items": len(service.ledger.list_items()),
-                    "endpoints": {
-                        "upload_page": "/",
-                        "inspect": "POST /api/inspect",
-                        "inspect_batch": "POST /api/inspect_batch",
-                        "reviews": "GET /api/reviews",
-                        "review_status": "POST /api/reviews/{id}/status",
-                        "review_export": "GET /api/reviews/export",
-                        "health": "GET /health",
-                    },
-                })
+                }
+                if corridor_service is not None:
+                    health["corridor_weights"] = corridor_service.weights_name
+                    endpoints["corridor_page"] = "/corridor"
+                    endpoints["corridor_inspect"] = "POST /api/corridor/inspect"
+                health["endpoints"] = endpoints
+                self._json(200, health)
             elif path == "/api/reviews":
                 self._json(200, {
                     "items": service.ledger.list_items(),
                     "totals": service.ledger.totals(),
                 })
             elif path == "/api/reviews/export":
-                payload = service.ledger.export(weights=service.weights_name)
+                tracks = None
+                if corridor_service is not None:
+                    tracks = {
+                        "insulator": service.weights_name,
+                        "corridor": corridor_service.weights_name,
+                    }
+                payload = service.ledger.export(weights=service.weights_name, tracks=tracks)
                 data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
                 self._send(
                     200, data, "application/json; charset=utf-8",
@@ -676,6 +707,36 @@ def create_server(
                 raise ServiceError(404, "review_not_found", f"未知复核条目: {review_id}")
             self._json(200, item)
 
+        def _handle_corridor_inspect(self, parsed: Any) -> None:
+            if corridor_service is None:
+                raise ServiceError(503, "track_disabled", "未配置轨道 A 权重")
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise ServiceError(415, "unsupported_media_type", "请发送 application/json")
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None:
+                raise ServiceError(411, "length_required", "缺少 Content-Length")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length < 0:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length > MAX_CORRIDOR_JSON_BYTES:
+                raise ServiceError(
+                    413, "payload_too_large",
+                    f"JSON 请求体超过上限 {MAX_CORRIDOR_JSON_BYTES} 字节",
+                )
+            raw = self.rfile.read(length)
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                raise ServiceError(400, "invalid_json", "请求体不是合法 JSON")
+            query = parse_qs(parsed.query)
+            name = query.get("name", [""])[0] or None
+            result = corridor_service.inspect_payload(payload, name=name)
+            self._json(200, result)
+
         def _handle_inspect_batch(self, parsed: Any) -> None:
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if ctype not in ("application/zip", "application/x-zip-compressed", "application/octet-stream"):
@@ -707,6 +768,18 @@ def create_server(
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            if parsed.path == "/api/corridor/inspect":
+                try:
+                    self._handle_corridor_inspect(parsed)
+                except ServiceError as err:
+                    self._error(err)
+                except OSError:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "ledger_write_failed", "复核台账写入失败"))
+                except Exception:
+                    traceback.print_exc()
+                    self._error(ServiceError(500, "inference_failed", "推理过程发生内部错误"))
+                return
             if parsed.path in ("/api/inspect_batch", "/inspect_batch"):
                 try:
                     self._handle_inspect_batch(parsed)

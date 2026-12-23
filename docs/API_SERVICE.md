@@ -1,6 +1,6 @@
-# 本地 HTTP 推理服务（绝缘子缺陷检测）
+# 本地 HTTP 推理服务（绝缘子缺陷 + 走廊外部隐患）
 
-> 定位：把轨道 B 的 ONNX / PyTorch 权重包成本地可调用的 HTTP 服务（单图 + ZIP 批量）、上传页与单进程复核台账，用于远程调试、演示和“模型 → 应用 → 复核记录 → 导出”接口验证。**不是生产服务**：无鉴权、无 HTTPS、无任务队列、非多用户工单系统，所有结果仍要求人工复核。
+> 定位：把轨道 B（CPLID 绝缘子缺陷）与轨道 A（VisDrone 走廊外部隐患代理）的权重包成本地可调用的 HTTP 服务、上传页与共享单进程复核台账，用于远程调试、演示和“模型 → 应用 → 复核记录 → 导出”接口验证。**不是生产服务**：无鉴权、无 HTTPS、无任务队列、非多用户工单系统，所有结果仍要求人工复核。
 
 ## 启动
 
@@ -29,7 +29,51 @@ python3 serve_insulator.py \
 
 ![上传页 ZIP 批量面板截图](service_batch_screenshot.png)
 
-## 接口
+## 双轨统一入口（`serve_inspection.py`）
+
+`serve_inspection.py` 同时加载两条轨道权重，共用一个复核台账与台账文件：绝缘子接口/上传页与上面一致（`/`、`/api/inspect`、`/api/inspect_batch`），新增轨道 A 页面 `GET /corridor` 与 `POST /api/corridor/inspect`；`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export` 覆盖两条轨道（条目 `track` 为 `corridor` 或 `insulator`）。
+
+```bash
+python3 serve_inspection.py \
+  --insulator-weights /path/to/cplid_y11n_640.onnx \
+  --corridor-weights /path/to/uav_y11n_960_v31_best.pt \
+  --host 127.0.0.1 --port 8000 \
+  --review-log /tmp/powerline_review_ledger.json
+```
+
+轨道 A 接口为 JSON + Base64（走廊多边形放在请求体里，避免查询串过长）：
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' \
+  -d '{"image_b64":"<base64 JPEG/PNG>","corridor_polygon":[[0.37,0.0],[0.54,0.0],[0.61,0.55],[0.58,1.0],[0.27,1.0],[0.42,0.55]],"gsd_cm_per_px":5.0,"buffer_m":8.0,"conf":0.25,"name":"sample_road.jpg"}' \
+  http://127.0.0.1:8000/api/corridor/inspect | python3 -m json.tool | head -40
+```
+
+轨道 A `POST /api/corridor/inspect` 请求体字段：
+
+- `image_b64`（必填）：图片 Base64，可带 `data:image/...;base64,` 前缀；解码后上限 8 MB
+- `corridor_polygon`（必填）：3–64 个归一化 `[x, y]` 点，坐标须在 `0..1`
+- `gsd_cm_per_px`（可选，>0）：提供时按 `buffer_m` 走米制缓冲模式（`corridor.mode = "metric_gsd"`）；不提供时按 `buffer_ratio` 走归一化代理模式（`normalized_proxy`，`edge_distance_m = null`）
+- `buffer_m`（可选，默认 10.0，>0）、`buffer_ratio`（可选，默认 0.12，>0）、`conf`（可选，默认 0.25，`(0,1]`）、`name`（可选，展示文件名）
+- 请求体上限 12 MB；`Content-Type` 必须为 `application/json`
+- 返回：`track: "corridor"`、`review_id`、`model`、`image_size`、`image_name`、`corridor`（`polygon_norm`、`mode`、`buffer_ratio`、`buffer_m`、`gsd_cm_per_px`、`buffer_px`）、`operating_point`、`image_quality`、`summary`（`total`、`counts`、`max_level`、`top_events`）、`events`（含 `class_name`、`confidence`、`bbox_px`、`inside_corridor`、`edge_distance_m`、`risk_score`、`level`、`reason`）、`annotated_image_b64`、`human_review_required: true`、`scope_note`
+
+台账中的轨道 A 条目字段：`track="corridor"`、`id`/`review_id`、`image`、`level`（`critical`/`warn`/`info`/`none`）、`issue`、`score`（最高风险分，无事件为 0）、`metric_label="风险分"`、`detail`（`目标 N · 严重 a · 关注 b · 提示 c`）、`event_count`、`critical_count`、`warn_count`、`info_count`、`max_level`、`max_risk_score`、`image_quality`、`operating_point`、`weights`、`review_status`、`review_note` 等；导出 `source.tracks` 同时列出两条轨道权重，`totals` 增加 `corridor_items`、`insulator_items`、`corridor_with_target`（`with_defect`/`normal` 仍只统计绝缘子条目，`critical` 统计两条轨道中含严重项的条目）。
+
+轨道 A 页面实测截图（`sample_road.jpg`，默认走廊多边形，GSD=5.0、buffer_m=8.0；页面无外链资源）：
+
+![轨道 A 走廊外部隐患上传页截图](service_corridor_screenshot.png)
+
+双轨实测（4 vCPU 主机 CPU，权重 `cplid_y11n_640.onnx` + `uav_y11n_960_v31_best.pt`；启动预热分别约 8.5 s / 0.5 s）：
+
+- `sample_road.jpg` + 默认多边形 + GSD=5.0 / buffer_m=8.0：`summary.total=32`、`counts={critical:4, warn:3, info:25}`、`max_level=critical`、`buffer_px=160.0`、`mode=metric_gsd`，最高事件 `car 0.9023 / score 81.2 / critical / edge_distance_m 0.0`；与既有 `demo/sample_road_report.json` 的 32 事件（4/3/25）一致。
+- 同一张图去掉 GSD 与 buffer_m（归一化代理模式）：34 事件（4 critical / 5 warn / 25 info），`edge_distance_m` 为 `null`，`mode=normalized_proxy`——差异来自缓冲区几何不同，不是精度提升。
+- 共享台账实测：连续登记 2 条走廊（GSD 与归一化各 1 条）+ 1 条绝缘子 `018.jpg`（2 defect / critical），`totals = items 3 / pending 2 / verified 1 / flagged 0 / corridor_items 2 / insulator_items 1 / with_defect 1 / normal 0 / corridor_with_target 2 / critical 3`；把 `svc-0001` 标为 `verified` 并写备注后导出，`source.tracks = {"insulator": "cplid_y11n_640.onnx", "corridor": "uav_y11n_960_v31_best.pt"}`，`review_queue` 同时含 `corridor` 与 `insulator` 条目。
+- 浏览器打开 `/corridor` 上传 `sample_road.jpg`（GSD 5.0、buffer_m 8.0）：状态“完成 · 已登记 svc-0004”，指标“事件总数 32 / 严重 4 · 关注 3 · 提示 25 / 最大等级 critical / 缓冲模式 GSD 米制（假设）/ 图像质量 正常 / 人工复核 必需”。
+
+轨道 A 相关错误码：`track_disabled`（503，未配置 `--corridor-weights` 时访问 `/corridor` 或 `/api/corridor/inspect`）、`invalid_corridor`（400，多边形点数/形状/坐标非法）、`invalid_gsd` / `invalid_buffer`（400）、`invalid_image_b64`（400）、`invalid_json`（400）、`unsupported_media_type`（415）、`payload_too_large`（413，JSON 超过 12 MB 或解码图片超过 8 MB）。`serve_insulator.py` 单轨入口未配置轨道 A 时，上述两个路径返回 503 `track_disabled`。
+
+## 接口（绝缘子单轨入口 `serve_insulator.py`）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -90,12 +134,14 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 | 400 | `empty_image` / `invalid_image` | 空请求体 / 无法解码图片 |
 | 400 | `invalid_query` / `invalid_conf` / `invalid_critical_conf` | 查询参数非数字；`conf` 不在 `(0,1]`；`critical_conf < conf` |
 | 400 | `invalid_zip` / `empty_zip` | 无法解析 ZIP / ZIP 中没有可处理的图片条目 |
+| 400 | `invalid_corridor` / `invalid_gsd` / `invalid_buffer` / `invalid_image_b64` | 轨道 A 多边形或参数非法 / Base64 非法 |
 | 400 | `invalid_json` / `invalid_review_status` / `invalid_note` | 复核状态请求体不是 JSON 对象 / 缺少或非法 `status` / `note` 超 200 字符或非字符串 |
 | 411 | `length_required` | 缺少 `Content-Length` |
 | 413 | `payload_too_large` | 图片超过 8 MB、ZIP 超过 32 MB、复核状态请求体超过 8192 字节，或 ZIP 内单张图片超过 8 MB（后者在批量响应的 `items` 中标记失败项） |
 | 413 | `too_many_images` / `zip_too_large` | ZIP 中图片超过 50 张 / 解压后总大小超过 128 MB |
 | 415 | `unsupported_media_type` | 图片 `Content-Type` 不是 `image/*` / `application/octet-stream`；ZIP 不是 `application/zip` / `application/x-zip-compressed` / `application/octet-stream`；复核状态接口不是 `application/json` |
 | 404 | `not_found` / `review_not_found` | 未知路径 / 未知复核编号 |
+| 503 | `track_disabled` | 轨道 A 未配置权重时访问 `/corridor` 或 `/api/corridor/inspect` |
 | 500 | `inference_failed` / `batch_failed` / `ledger_write_failed` / `encode_failed` | 推理内部异常 / 批量内部异常 / 复核台账写盘失败 / 标注图编码失败（不泄漏堆栈给客户端） |
 
 ## 本地实测
@@ -127,7 +173,7 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗。全部不依赖权重；项目共 62 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_corridor_service.py` 5 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 67 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 

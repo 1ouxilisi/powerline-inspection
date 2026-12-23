@@ -48,6 +48,7 @@ class TestReviewLedger(unittest.TestCase):
         self.assertEqual([x["review_id"] for x in items], ["svc-0003", "svc-0002"])
         self.assertEqual(ledger.totals(), {
             "items": 2, "pending": 2, "verified": 0, "flagged": 0,
+            "insulator_items": 2, "corridor_items": 0, "corridor_with_target": 0,
             "with_defect": 1, "critical": 0, "normal": 1,
         })
 

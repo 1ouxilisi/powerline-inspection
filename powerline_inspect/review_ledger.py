@@ -78,6 +78,7 @@ class ReviewLedger:
             validate_status(raw.get("review_status", "pending"))
             raw["review_status"] = raw.get("review_status", "pending")
             raw["review_note"] = validate_note(raw.get("review_note", ""))
+            raw.setdefault("track", "insulator")
             items.append(raw)
         self._items = items[-self.max_items:]
         seq = data.get("seq")
@@ -109,40 +110,22 @@ class ReviewLedger:
             raise
 
     def record(self, result: dict[str, Any], *, image_name: str | None = None) -> dict[str, Any]:
-        """从一次 inspect 结果生成复核条目（不保存标注图 base64）。"""
+        """从一次 inspect 结果生成复核条目（不保存标注图 base64），支持两条轨道。"""
         summary = result.get("summary", {})
         quality = result.get("image_quality", {})
         weights = str(result.get("model", {}).get("weights") or "")
+        track = str(result.get("track") or ("corridor" if "events" in result else "insulator"))
+        if track not in ("insulator", "corridor"):
+            track = "insulator"
         with self._lock:
             self._seq += 1
             rid = f"svc-{self._seq:04d}"
             name = sanitize_image_name(image_name) or f"{rid}.jpg"
-            defects = int(summary.get("defect_count", 0))
-            critical = int(summary.get("critical_count", 0))
-            warn = int(summary.get("warn_count", 0))
-            insulators = int(summary.get("insulator_count", 0))
-            max_conf = summary.get("max_defect_confidence")
-            max_level = str(summary.get("max_level", "none"))
-            score = round(float(max_conf) * 100.0, 1) if max_conf is not None else 0.0
-            item = {
-                "track": "insulator",
+            common = {
+                "track": track,
                 "id": rid,
                 "review_id": rid,
                 "image": name,
-                "level": max_level,
-                "issue": (
-                    "检测到绝缘子缺陷候选" if defects > 0 else "未检出缺陷候选（正常候选）"
-                ),
-                "score": score,
-                "metric_label": "缺陷置信度",
-                "detail": (
-                    f"缺陷候选 {defects} · 严重 {critical} · 关注 {warn} · 绝缘子串 {insulators}"
-                ),
-                "defect_count": defects,
-                "critical_count": critical,
-                "warn_count": warn,
-                "insulator_count": insulators,
-                "max_defect_confidence": max_conf,
                 "image_quality": {
                     "status": quality.get("status", ""),
                     "warning_codes": list(quality.get("warning_codes", [])),
@@ -155,6 +138,56 @@ class ReviewLedger:
                 "updated_at": _now_iso(),
                 "human_review_required": True,
             }
+            if track == "corridor":
+                counts = summary.get("counts", {})
+                total = int(summary.get("total", 0))
+                critical = int(counts.get("critical", 0))
+                warn = int(counts.get("warn", 0))
+                info = int(counts.get("info", 0))
+                top = summary.get("top_events") or []
+                top_score = round(float(top[0].get("risk_score", 0.0)), 1) if top else None
+                max_level = str(summary.get("max_level", "none"))
+                item = {
+                    **common,
+                    "level": max_level,
+                    "issue": "目标进入走廊或缓冲区" if total > 0 else "走廊内未检出目标",
+                    "score": top_score if top_score is not None else 0.0,
+                    "metric_label": "风险分",
+                    "detail": (
+                        f"目标 {total} · 严重 {critical} · 关注 {warn} · 提示 {info}"
+                    ),
+                    "event_count": total,
+                    "critical_count": critical,
+                    "warn_count": warn,
+                    "info_count": info,
+                    "max_level": max_level,
+                    "max_risk_score": top_score,
+                }
+            else:
+                defects = int(summary.get("defect_count", 0))
+                critical = int(summary.get("critical_count", 0))
+                warn = int(summary.get("warn_count", 0))
+                insulators = int(summary.get("insulator_count", 0))
+                max_conf = summary.get("max_defect_confidence")
+                max_level = str(summary.get("max_level", "none"))
+                score = round(float(max_conf) * 100.0, 1) if max_conf is not None else 0.0
+                item = {
+                    **common,
+                    "level": max_level,
+                    "issue": (
+                        "检测到绝缘子缺陷候选" if defects > 0 else "未检出缺陷候选（正常候选）"
+                    ),
+                    "score": score,
+                    "metric_label": "缺陷置信度",
+                    "detail": (
+                        f"缺陷候选 {defects} · 严重 {critical} · 关注 {warn} · 绝缘子串 {insulators}"
+                    ),
+                    "defect_count": defects,
+                    "critical_count": critical,
+                    "warn_count": warn,
+                    "insulator_count": insulators,
+                    "max_defect_confidence": max_conf,
+                }
             self._items.append(item)
             if len(self._items) > self.max_items:
                 del self._items[:-self.max_items]
@@ -183,31 +216,41 @@ class ReviewLedger:
     def totals(self) -> dict[str, int]:
         with self._lock:
             items = list(self._items)
+        insulator = [x for x in items if x.get("track", "insulator") == "insulator"]
+        corridor = [x for x in items if x.get("track") == "corridor"]
         return {
             "items": len(items),
             "pending": sum(1 for x in items if x["review_status"] == "pending"),
             "verified": sum(1 for x in items if x["review_status"] == "verified"),
             "flagged": sum(1 for x in items if x["review_status"] == "flagged"),
-            "with_defect": sum(1 for x in items if int(x.get("defect_count", 0)) > 0),
+            "insulator_items": len(insulator),
+            "corridor_items": len(corridor),
+            "with_defect": sum(1 for x in insulator if int(x.get("defect_count", 0)) > 0),
+            "normal": sum(1 for x in insulator if int(x.get("defect_count", 0)) == 0),
+            "corridor_with_target": sum(
+                1 for x in corridor if int(x.get("event_count", 0)) > 0
+            ),
             "critical": sum(1 for x in items if int(x.get("critical_count", 0)) > 0),
-            "normal": sum(1 for x in items if int(x.get("defect_count", 0)) == 0),
         }
 
-    def export(self, *, weights: str = "") -> dict[str, Any]:
+    def export(self, *, weights: str = "", tracks: dict[str, str] | None = None) -> dict[str, Any]:
         with self._lock:
             items = [dict(x) for x in reversed(self._items)]
             max_items = self.max_items
         totals = self.totals()
+        source: dict[str, Any] = {
+            "service": "local-http-inspection-service",
+            "weights": weights,
+            "max_items": max_items,
+            "persistence": "json_file" if self.store_path is not None else "memory_only",
+        }
+        if tracks:
+            source["tracks"] = dict(tracks)
         return {
             "project": "powerline-uav-inspection",
             "report_type": "service_review_ledger",
             "generated_at": _now_iso(),
-            "source": {
-                "service": "local-http-insulator-inspection",
-                "weights": weights,
-                "max_items": max_items,
-                "persistence": "json_file" if self.store_path is not None else "memory_only",
-            },
+            "source": source,
             "review_queue": items,
             "totals": totals,
             "human_review_required": True,
