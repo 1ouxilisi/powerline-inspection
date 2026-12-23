@@ -108,6 +108,8 @@ def main() -> None:
     pages = len(re.findall(rb"/Type\s*/Page[^s]", pdf))
     assert pages == 1, f"one-pager should be 1 page, got {pages}"
 
+    assert (ROOT / "docs/API_SERVICE.md").is_file(), "missing docs/API_SERVICE.md"
+    assert (ROOT / "docs/service_screenshot.png").is_file(), "missing docs/service_screenshot.png"
     fail = load("demo/failure_cases/failure_cases.json")
     assert [x["id"] for x in fail["items"]] == ["036", "055", "018"]
     assert [x["predicted_defect_boxes"] for x in fail["items"]] == [0, 0, 2]

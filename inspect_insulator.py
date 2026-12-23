@@ -12,7 +12,10 @@ from typing import Any
 import cv2
 
 from powerline_inspect.inference import load_model, predict_with_model
-from powerline_inspect.insulator import evaluate_defect_detections
+from powerline_inspect.insulator import (
+    annotate_insulator_image,
+    evaluate_defect_detections,
+)
 from powerline_inspect.quality import assess_image_quality
 
 
@@ -20,20 +23,7 @@ def annotate_insulator(image_path: str, report: dict[str, Any]) -> Any:
     img = cv2.imread(image_path)
     if img is None:
         raise FileNotFoundError(f"无法读取图像: {image_path}")
-    for kind, color, events in (
-        ("insulator", (120, 220, 120), report["insulator_events"]),
-        ("defect", (0, 0, 255), report["defect_events"]),
-    ):
-        for e in events:
-            x1, y1, x2, y2 = [int(round(v)) for v in e["bbox_px"]]
-            cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)
-            label = f"{kind} {e['confidence']:.2f} {e['level']}"
-            (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-            y_text = max(14, y1 - 5)
-            cv2.rectangle(img, (x1, y_text - th - 4), (x1 + tw + 6, y_text + 2), color, -1)
-            cv2.putText(img, label, (x1 + 3, y_text - 2),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
-    return img
+    return annotate_insulator_image(img, report)
 
 
 def main() -> int:

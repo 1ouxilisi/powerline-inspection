@@ -161,6 +161,10 @@ python3 build_failure_gallery.py \
   --out-dir demo/failure_cases
 ```
 
+### 本地 HTTP 推理服务
+
+`serve_insulator.py` 将同一权重封装为本地 HTTP 服务：`GET /` 上传页、`GET /health`、`POST /api/inspect`（图片二进制，返回 JSON + 标注图 Base64）。用 ONNX 权重在 4 vCPU 主机 CPU 实测：`018.jpg` 2 个 defect、`036.jpg` 0 个 defect、`0071.jpg` 0 个 defect，非图片返回 400；口径与批量入口一致。标准库实现，无鉴权/HTTPS/队列/复核持久化，仅本地演示；接口与边界见 `docs/API_SERVICE.md`，`tests/test_service.py` 用假预测器覆盖 6 项测试。
+
 ## 6. 局限与下一步
 
 - 验证集只有 170 张（50 张缺陷图），且 CPLID 缺陷含合成样本；下一步应在自采/现场巡检图上做跨域验证与人工复核。
