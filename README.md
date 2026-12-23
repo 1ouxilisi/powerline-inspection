@@ -3,7 +3,7 @@
 **启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调与评测；20 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
-- **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961、缺陷图级召回 48/50；详见 `docs/CPLID_FINETUNE.md`。
+- **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
 
 > **边界先说清楚**：轨道 A 不检测电力设备本体缺陷，也不把 VisDrone 交通类结果包装成电力缺陷精度；轨道 B 只在 CPLID 上微调（缺陷部分含合成图像、验证集 170 张），属于真实数据集上的可复现实验，仍不是现场生产成品。两条线的缺陷/风险结论均不构成生产验收结论，所有报告强制 `human_review_required: true`。
 
@@ -55,9 +55,11 @@ python3 prepare_cplid.py --cplid-root <CPLID_ROOT> --out-dir <YOLO_DIR>
 # 2. CPU 6 轮微调（4 vCPU 约 14 分钟）
 python3 train_cplid.py --data <YOLO_DIR>/data.yaml --weights yolo11n.pt \
   --epochs 6 --imgsz 640 --batch 8 --workers 2 --device cpu --project <RUN_DIR>
-# 3. 指标 + 缺陷运行点
+# 3. 指标 + 缺陷运行点 + imgsz×conf 扫描
 python3 eval_cplid.py --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt \
   --data <YOLO_DIR>/data.yaml --out docs/cplid_metrics.json
+python3 sweep_cplid.py --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt \
+  --data <YOLO_DIR>/data.yaml --out docs/cplid_sweep.json
 # 4. 单图缺陷巡检
 python3 inspect_insulator.py --image <IMAGE> --weights <RUN_DIR>/cplid_y11n_640/weights/best.pt
 ```
@@ -129,7 +131,8 @@ powerline-inspection/
 ├── prepare_cplid.py              # 轨道 B：CPLID VOC → YOLO + 分层切分
 ├── train_cplid.py                # 轨道 B：YOLO11n 微调
 ├── eval_cplid.py                 # 轨道 B：指标 + 缺陷运行点评测
-├── inspect_insulator.py          # 轨道 B：绝缘子/缺陷单图巡检
+├── sweep_cplid.py                # 轨道 B：imgsz × conf 全验证集扫描
+├── inspect_insulator.py          # 轨道 B：绝缘子/缺陷单图巡检（默认 conf 0.35）
 ├── corridor.example.json         # 演示走廊多边形（含假设 GSD）
 ├── demo/
 │   ├── sample_road*.jpg          # VisDrone 公开样例（学术用途）
@@ -146,7 +149,8 @@ powerline-inspection/
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
-    └── cplid_metrics.json        # 轨道 B 原始评测指标
+    ├── cplid_metrics.json        # 轨道 B 原始评测指标（conf=0.25）
+    └── cplid_sweep.json          # 轨道 B 运行点扫描（640/960 × conf）
 ```
 
 ## 从 MVP 到真实电力巡检还差什么

@@ -41,7 +41,8 @@ def main() -> int:
     ap.add_argument("--weights", required=True)
     ap.add_argument("--out-dir", default="demo/insulator")
     ap.add_argument("--imgsz", type=int, default=640)
-    ap.add_argument("--conf", type=float, default=0.25)
+    ap.add_argument("--conf", type=float, default=0.35,
+                    help="缺陷检测运行点（CPLID val 扫描推荐 0.35）")
     ap.add_argument("--critical-conf", type=float, default=0.50)
     ap.add_argument("--iou", type=float, default=0.7)
     args = ap.parse_args()

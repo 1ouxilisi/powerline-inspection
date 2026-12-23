@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-DEFAULT_MIN_CONF = 0.25
+DEFAULT_MIN_CONF = 0.35
 DEFAULT_CRITICAL_CONF = 0.50
 
 

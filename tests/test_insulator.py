@@ -25,9 +25,12 @@ class TestInsulatorRules(unittest.TestCase):
         self.assertEqual(r["summary"]["max_defect_confidence"], 0.72)
 
     def test_low_conf_defect_is_warn(self):
-        r = evaluate_defect_detections([det("defect", 0.30)], 1152, 864)
+        r = evaluate_defect_detections([det("defect", 0.40)], 1152, 864)
         self.assertEqual(r["summary"]["max_level"], "warn")
         self.assertEqual(r["defect_events"][0]["level"], "warn")
+        # 默认运行点为 0.35：低于阈值的缺陷不进入报告。
+        r2 = evaluate_defect_detections([det("defect", 0.30)], 1152, 864)
+        self.assertEqual(r2["summary"]["defect_count"], 0)
 
     def test_filters_and_sorts(self):
         r = evaluate_defect_detections([
