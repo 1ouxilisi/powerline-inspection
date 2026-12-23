@@ -42,11 +42,11 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（90 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单、图像质量前置检查、切片融合逻辑、本地 HTTP 服务、ZIP 批量检测、复核台账、轨道 A 走廊 HTTP 服务、服务基准辅助函数、走廊评估纯函数与鲁棒性扰动/汇总纯函数）。
+- 单测：`python3 -m unittest discover -s tests -v`（95 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分、多帧时序、统一复核单、图像质量前置检查、切片融合逻辑、本地 HTTP 服务、ZIP 批量检测、复核台账、轨道 A 走廊 HTTP 服务与逐图 manifest、服务基准辅助函数、走廊评估纯函数与鲁棒性扰动/汇总纯函数）。
 - 复核闭环：统一复核单导出 `review_state_*.json` 可通过本地服务上传页“导入复核 JSON”（`POST /api/reviews/import`）或离线 `apply_review_export.py` 回写服务台账；只更新已存在的 `track+id` 条目，未知/非法跳过，状态/备注未变时幂等，浏览器导出缺省 `note` 时保留服务端原备注。实测 3 条台账导入 2 条匹配 + 1 条未知，备注保留；仍无鉴权/多用户/审计日志，不是工单系统。
 - 轨道 B 鲁棒性（实验评估）：CPLID val 170 张、9 种合成退化、固定 ONNX 640 / conf 0.35：clean 基线 48/50 缺陷图、0/120 正常图误报、49 框 = 48 TP + 1 FP + 2 FN（F1 0.970）；最差召回 σ=2 模糊 46/50（0.920），最差框 F1 JPEG Q30 0.951（48 TP + 3 FP + 2 FN）；9 条件正常图均 0 误报。仅是同批验证图上的合成退化敏感度，不是现场泛化或鲁棒性训练。详见 `docs/cplid_robustness.json`、`evaluate_insulator_robustness.py` 与在线报告 `/powerline/robustness/`。
 - 轨道 A 评估（防泄漏）：完整 VisDrone val 548 张按旧训练/旧验证文件名拆为 `train_seen` 300 / `legacy_val` 100 / `clean_holdout` 148；主口径 clean_holdout PT mAP50 0.2682 / mAP50-95 0.1552，合成走廊代理事件 P/R/F1 0.613/0.426/0.503；ONNX 0.2726 / 0.1585、0.609/0.431/0.505。全量 548 张 PT mAP50 0.3026 含 300 张训练重叠，只作泄漏对照；合成走廊与 160 px 缓冲区覆盖每张图中央带，图像级 148/148 不具区分度。详见 `docs/corridor_val_eval.json`、`evaluate_corridor.py` 与在线报告 `/powerline/eval/`。
-- 本地 HTTP 服务：`serve_inspection.py` 加载双轨权重，其中轨道 A 提供 `GET /corridor` 上传页、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲）与 `POST /api/corridor/inspect_batch`（ZIP 批量，所有帧共用同一走廊多边形），与轨道 B 共享复核台账；`sample_road.jpg` 实测 32 事件（4/3/25）与 `demo/sample_road_report.json` 一致，三张样例 ZIP 批量为 85 事件（10/10/65）、坏图记失败项；GSD/缓冲区仍为调用方假设值，不是现场标定。`benchmark_service.py` 在 4 vCPU 主机 CPU 上实测双轨服务 1/2/4 并发（每档 8 个请求、0 错误）：并发提高只带来有限吞吐上升与明显排队延迟，详见 `docs/service_bench.json`，不是边缘设备数据。
+- 本地 HTTP 服务：`serve_inspection.py` 加载双轨权重，其中轨道 A 提供 `GET /corridor` 上传页、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲）与 `POST /api/corridor/inspect_batch`（ZIP 批量，查询参数作默认值；ZIP 根目录 `corridor_manifest.json` 可按文件名逐图覆盖多边形/GSD/buffer/conf，兼容离线 manifest 的 items 格式），与轨道 B 共享复核台账；`sample_road.jpg` 实测 32 事件（4/3/25）与 `demo/sample_road_report.json` 一致，三张样例 ZIP 共享多边形批量为 85 事件（10/10/65）、坏图记失败项；把 `demo/batch_manifest.json` 作为 `corridor_manifest.json` 放进 ZIP 后逐图批量 84 事件（9/13/62），与离线批量事件数/分级/多边形逐项一致；GSD/缓冲区仍为调用方假设值，不是现场标定。`benchmark_service.py` 在 4 vCPU 主机 CPU 上实测双轨服务 1/2/4 并发（每档 8 个请求、0 错误）：并发提高只带来有限吞吐上升与明显排队延迟，详见 `docs/service_bench.json`，不是边缘设备数据。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。
 ## 可选 ONNX 推理路径（轨道 A）

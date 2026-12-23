@@ -261,6 +261,164 @@ class TestCorridorBatchZip(unittest.TestCase):
         self.assertEqual(out["items"][0]["error"], "payload_too_large")
 
 
+class TestCorridorBatchManifest(unittest.TestCase):
+    def test_manifest_defaults_and_per_image_overrides(self):
+        img = checkerboard_jpeg()
+        right_poly = [[0.9, 0.0], [0.98, 0.0], [0.98, 1.0], [0.9, 1.0]]
+        manifest = {
+            "defaults": {
+                "corridor_polygon": POLYGON,
+                "gsd_cm_per_px": 5.0,
+                "buffer_m": 8.0,
+                "conf": 0.25,
+            },
+            "images": {
+                "frames/b.jpg": {
+                    "corridor_polygon": right_poly,
+                    "gsd_cm_per_px": 4.0,
+                    "buffer_m": 6.0,
+                    "conf": 0.30,
+                },
+                "ghost.jpg": {"conf": 0.2},
+            },
+        }
+        data = make_zip([
+            ("corridor_manifest.json", json.dumps(manifest).encode("utf-8")),
+            ("frames/a.jpg", img),
+            ("b.jpg", img),
+        ])
+        ledger = ReviewLedger()
+        svc = CorridorInspectionService(
+            FakeCorridorPredictor(COR_DETS), weights_name="fake_cor.pt", ledger=ledger,
+        )
+        # 不传查询参数，完全由 manifest 提供配置
+        out = svc.inspect_batch_zip(data)
+        self.assertEqual(out["corridor"]["mode"], "per_image_manifest")
+        self.assertIsNone(out["corridor"]["polygon_norm"])
+        self.assertEqual(out["manifest"], {
+            "used": True, "file": "corridor_manifest.json", "entries": 2,
+            "matched": 1, "unknown_images": ["ghost.jpg"],
+        })
+        by_name = {x["image"]: x for x in out["items"]}
+        a, b = by_name["a.jpg"], by_name["b.jpg"]
+        self.assertEqual(a["config_source"], "manifest_defaults")
+        self.assertEqual(a["corridor"]["polygon_norm"], POLYGON)
+        self.assertEqual(a["corridor"]["buffer_px"], 160.0)
+        self.assertEqual(a["summary"]["total"], 2)
+        self.assertEqual(b["config_source"], "manifest_image")
+        self.assertEqual(b["corridor"]["polygon_norm"], right_poly)
+        self.assertEqual(b["corridor"]["mode"], "metric_gsd")
+        self.assertEqual(b["corridor"]["buffer_px"], 150.0)
+        self.assertEqual(b["operating_point"]["conf"], 0.30)
+        self.assertEqual(b["summary"]["total"], 0)
+        self.assertEqual(out["totals"]["processed"], 2)
+        self.assertEqual(out["totals"]["events"], 2)
+        self.assertEqual(len(ledger.list_items()), 2)
+
+    def test_manifest_missing_polygon_and_precedence(self):
+        img = checkerboard_jpeg()
+        manifest = {
+            "images": {
+                "a.jpg": {"conf": 0.2},
+                "b.jpg": {"corridor_polygon": POLYGON},
+            },
+        }
+        data = make_zip([
+            ("corridor_manifest.json", json.dumps(manifest).encode("utf-8")),
+            ("a.jpg", img),
+            ("b.jpg", img),
+        ])
+        svc = CorridorInspectionService(FakeCorridorPredictor(COR_DETS))
+        out = svc.inspect_batch_zip(data)
+        self.assertEqual(out["totals"]["processed"], 1)
+        self.assertEqual(out["totals"]["failed"], 1)
+        by_name = {x["image"]: x for x in out["items"]}
+        self.assertFalse(by_name["a.jpg"]["ok"])
+        self.assertEqual(by_name["a.jpg"]["error"], "invalid_corridor")
+        self.assertIn("manifest 配置无效", by_name["a.jpg"]["message"])
+        self.assertTrue(by_name["b.jpg"]["ok"])
+        self.assertEqual(by_name["b.jpg"]["config_source"], "manifest_image")
+        # 查询参数是显式默认值：manifest 未覆盖的字段继承查询参数
+        ledger = ReviewLedger()
+        svc2 = CorridorInspectionService(FakeCorridorPredictor(COR_DETS), ledger=ledger)
+        out2 = svc2.inspect_batch_zip(data, corridor_polygon=POLYGON, conf=0.4, gsd_cm_per_px=5.0)
+        self.assertEqual(out2["totals"]["processed"], 2)
+        by_name2 = {x["image"]: x for x in out2["items"]}
+        self.assertEqual(by_name2["a.jpg"]["operating_point"]["conf"], 0.2)
+        self.assertEqual(by_name2["a.jpg"]["corridor"]["mode"], "metric_gsd")
+        self.assertEqual(by_name2["b.jpg"]["operating_point"]["conf"], 0.4)
+        self.assertEqual(out2["manifest"]["matched"], 2)
+
+    def test_manifest_offline_items_format(self):
+        img = checkerboard_jpeg()
+        right_poly = [[0.9, 0.0], [0.98, 0.0], [0.98, 1.0], [0.9, 1.0]]
+        # 与 demo/batch_manifest.json / 离线 inspect_batch.py 相同结构：items + image + corridor
+        manifest = {
+            "name": "demo_offline_compatible",
+            "note": "与离线 manifest 同格式",
+            "items": [
+                {
+                    "id": "frame_00001", "image": "sample_road.jpg",
+                    "line_id": "DEMO-LINE-01", "tower_span": "001-002",
+                    "source": "VisDrone-demo", "gsd_cm_per_px": 5.0,
+                    "buffer_m": 8.0, "conf": 0.25, "corridor": POLYGON,
+                },
+                {
+                    "id": "frame_00002", "image": "sample_road_b.jpg",
+                    "gsd_cm_per_px": 4.0, "buffer_m": 6.0,
+                    "conf": 0.30, "corridor": right_poly,
+                },
+            ],
+        }
+        data = make_zip([
+            ("corridor_manifest.json", json.dumps(manifest).encode("utf-8")),
+            ("sample_road.jpg", img),
+            ("sample_road_b.jpg", img),
+            ("other.jpg", img),
+        ])
+        svc = CorridorInspectionService(FakeCorridorPredictor(COR_DETS))
+        out = svc.inspect_batch_zip(data, corridor_polygon=POLYGON)
+        self.assertEqual(out["manifest"]["name"], "demo_offline_compatible")
+        self.assertEqual((out["manifest"]["entries"], out["manifest"]["matched"]), (2, 2))
+        by_name = {x["image"]: x for x in out["items"]}
+        self.assertEqual(by_name["sample_road.jpg"]["corridor"]["polygon_norm"], POLYGON)
+        self.assertEqual(by_name["sample_road.jpg"]["config_source"], "manifest_image")
+        self.assertEqual(by_name["sample_road_b.jpg"]["corridor"]["polygon_norm"], right_poly)
+        self.assertEqual(by_name["sample_road_b.jpg"]["corridor"]["buffer_px"], 150.0)
+        self.assertEqual(by_name["other.jpg"]["config_source"], "query")
+        self.assertTrue(by_name["other.jpg"]["ok"])
+
+    def test_manifest_invalid_and_too_large(self):
+        img = checkerboard_jpeg()
+        svc = CorridorInspectionService(FakeCorridorPredictor([]))
+        bad_manifests = [
+            (b"{not json", "invalid_manifest"),
+            (json.dumps(["not", "object"]).encode(), "invalid_manifest"),
+            (json.dumps({"images": []}).encode(), "invalid_manifest"),
+            (json.dumps({"unknown": {}}).encode(), "invalid_manifest"),
+            (json.dumps({"images": {"a.jpg": {"foo": 1}}}).encode(), "invalid_manifest"),
+            (json.dumps({"images": {"a.jpg": {}, "./a.jpg": {}}}).encode(), "invalid_manifest"),
+        ]
+        for raw, code in bad_manifests:
+            with self.subTest(code=code, raw=raw[:30]):
+                zdata = make_zip([("corridor_manifest.json", raw), ("a.jpg", img)])
+                with self.assertRaises(ServiceError) as ctx:
+                    svc.inspect_batch_zip(zdata, corridor_polygon=POLYGON)
+                self.assertEqual((ctx.exception.status, ctx.exception.code), (400, code))
+        big = make_zip([
+            ("corridor_manifest.json", b" " * (64 * 1024 + 1)),
+            ("a.jpg", img),
+        ])
+        with self.assertRaises(ServiceError) as ctx:
+            svc.inspect_batch_zip(big, corridor_polygon=POLYGON)
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (413, "manifest_too_large"))
+        # 无 manifest 且无查询多边形：维持整批 400
+        plain = make_zip([("a.jpg", img)])
+        with self.assertRaises(ServiceError) as ctx:
+            svc.inspect_batch_zip(plain)
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (400, "invalid_corridor"))
+
+
 class TestUnifiedServiceHTTP(unittest.TestCase):
     def make_server(self, with_corridor=True):
         ledger = ReviewLedger()
@@ -404,6 +562,48 @@ class TestUnifiedServiceHTTP(unittest.TestCase):
                     urllib.request.urlopen(req, timeout=10)
                 self.assertEqual(ctx.exception.code, status)
                 self.assertEqual(json.loads(ctx.exception.read())["error"], code)
+
+    def test_corridor_batch_manifest_http(self):
+        port, _ = self.make_server(with_corridor=True)
+        base = f"http://127.0.0.1:{port}"
+        with urllib.request.urlopen(base + "/corridor", timeout=5) as r:
+            page = r.read().decode("utf-8")
+        self.assertIn("corridor_manifest.json", page)
+        img = checkerboard_jpeg()
+        manifest = {
+            "defaults": {"corridor_polygon": POLYGON, "gsd_cm_per_px": 5.0, "buffer_m": 8.0},
+            "images": {"a.jpg": {"conf": 0.3}},
+        }
+        zdata = make_zip([
+            ("corridor_manifest.json", json.dumps(manifest).encode("utf-8")),
+            ("a.jpg", img),
+            ("b.jpg", img),
+        ])
+        req = urllib.request.Request(
+            base + "/api/corridor/inspect_batch", data=zdata,
+            method="POST", headers={"Content-Type": "application/zip"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            out = json.loads(r.read())
+        self.assertEqual(r.status, 200)
+        self.assertTrue(out["manifest"]["used"])
+        self.assertEqual(out["manifest"]["matched"], 1)
+        by_name = {x["image"]: x for x in out["items"]}
+        self.assertEqual(by_name["a.jpg"]["operating_point"]["conf"], 0.3)
+        self.assertEqual(by_name["b.jpg"]["operating_point"]["conf"], 0.25)
+        self.assertEqual(out["totals"]["processed"], 2)
+        bad = make_zip([
+            ("corridor_manifest.json", b"{bad json"),
+            ("a.jpg", img),
+        ])
+        req = urllib.request.Request(
+            base + "/api/corridor/inspect_batch", data=bad,
+            method="POST", headers={"Content-Type": "application/zip"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(ctx.exception.code, 400)
+        self.assertEqual(json.loads(ctx.exception.read())["error"], "invalid_manifest")
 
     def test_corridor_disabled_and_http_errors(self):
         port, _ = self.make_server(with_corridor=False)

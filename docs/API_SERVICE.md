@@ -84,15 +84,28 @@ curl -s -X POST -H 'Content-Type: application/zip' --data-binary @corridor_frame
   | python3 -m json.tool | head -40
 ```
 
-查询参数：`corridor_polygon`（必填，JSON 数组的 URL 编码，校验规则同单图接口，3–64 个 `0..1` 点）、`gsd_cm_per_px`、`buffer_m`、`buffer_ratio`、`conf`（均可选，省略时用服务默认值）、`include_annotated=1`（可选，返回标注图 ZIP）。**所有帧共用同一走廊多边形与缓冲参数**，适合同一架次/同一航线走廊；逐图不同多边形请改用单图接口，或离线 CLI `inspect_batch.py` 的 manifest。ZIP 规则与绝缘子批量一致：内存解压、跳过目录/隐藏文件/`__MACOSX`/非图片扩展名、最多 50 张、ZIP ≤ 32 MB、解压总量 ≤ 128 MB、单张 ≤ 8 MB；坏图记为 `ok: false` 失败项（`error` / `message`），不中断整批，整批仍返回 HTTP 200；每张成功图照常登记复核台账（`track="corridor"`）并返回 `review_id`。
+查询参数：`corridor_polygon`（JSON 数组的 URL 编码，3–64 个 `0..1` 点，校验规则同单图接口）、`gsd_cm_per_px`、`buffer_m`、`buffer_ratio`、`conf`（均可选）、`include_annotated=1`（可选，返回标注图 ZIP）。未提供 `corridor_manifest.json` 时 `corridor_polygon` 必填，所有帧共用该多边形与缓冲参数；提供 manifest 时这些查询参数降级为默认值，可与 manifest 混用。
 
-响应字段：`track: "corridor"`、`weights`、`corridor`（`polygon_norm`、`mode`、`buffer_ratio`、`buffer_m`、`gsd_cm_per_px`）、`operating_point`、`totals`（`images`、`processed`、`failed`、`with_target`、`critical`、`no_target`、`events`、`events_critical`、`events_warn`、`events_info`、`annotated_files`）、`items`（成功项含 `review_id`、`summary`、`corridor`（含 `buffer_px`）、`image_size`、`image_quality`、`operating_point`；失败项含 `error` / `message`）、`human_review_required: true`、`scope_note`；`include_annotated=1` 时额外返回 `annotated_zip_b64`（`<stem>_annotated.jpg`）。
+**逐图 manifest（`corridor_manifest.json`）**：ZIP 根目录可放一个 ≤64 KB 的 JSON manifest，支持两种等价写法：
+
+1. `items` 数组（与离线 `inspect_batch.py --manifest` / `demo/batch_manifest.json` 相同结构）：每项 `image` 指定 ZIP 内图片文件名，`corridor`（或 `corridor_polygon`）为归一化多边形，可带 `gsd_cm_per_px` / `buffer_m` / `buffer_ratio` / `conf`；`id` / `line_id` / `tower_span` / `source` / `note` 等上下文字段会被接受但仅在服务响应外使用（返回里不保留）。
+2. `images` 对象：`{"defaults": {...}, "images": {"sample_road.jpg": {"corridor_polygon": [...], "gsd_cm_per_px": 4.0, "buffer_m": 6.0, "conf": 0.30}}}`；`defaults` 可提供整批默认多边形与参数。
+
+优先级：**单图配置 > manifest.defaults > 查询参数 > 服务默认值**；显式为 `null` 的参数视为未配置。文件名按 basename 归一化匹配，重复文件名或重复 manifest 键返回 400 `invalid_manifest`；未知图片名忽略并记录在 `manifest.unknown_images`，单图配置非法只记该图失败（`ok:false`）不中断整批；manifest 顶层/字段结构非法返回 400 `invalid_manifest`，超过 64 KB 返回 413 `manifest_too_large`。成功项额外返回 `config_source`（`query` / `manifest_defaults` / `manifest_image`），顶层返回 `manifest` 摘要（`used` / `file` / `entries` / `matched` / `unknown_images` / 可选 `name`）；含 manifest 时顶层 `corridor.mode = "per_image_manifest"`，逐图实际几何以 `items[].corridor` 为准。ZIP 规则与绝缘子批量一致：内存解压、跳过目录/隐藏文件/`__MACOSX`/非图片扩展名、最多 50 张、ZIP ≤ 32 MB、解压总量 ≤ 128 MB、单张 ≤ 8 MB；坏图记为 `ok: false` 失败项（`error` / `message`），不中断整批，整批仍返回 HTTP 200；每张成功图照常登记复核台账（`track="corridor"`）并返回 `review_id`。
+
+响应字段：`track: "corridor"`、`weights`、`corridor`（`polygon_norm`、`mode`、`buffer_ratio`、`buffer_m`、`gsd_cm_per_px`）、`operating_point`、`manifest`、`totals`（`images`、`processed`、`failed`、`with_target`、`critical`、`no_target`、`events`、`events_critical`、`events_warn`、`events_info`、`annotated_files`）、`items`（成功项含 `review_id`、`summary`、`corridor`（含 `buffer_px`）、`image_size`、`image_quality`、`operating_point`、`config_source`；失败项含 `error` / `message` / 可选 `config_source`）、`human_review_required: true`、`scope_note`；`include_annotated=1` 时额外返回 `annotated_zip_b64`（`<stem>_annotated.jpg`）。
 
 实测（真实双轨服务，ZIP = `sample_road.jpg` / `sample_road_b.jpg` / `sample_road_c.jpg` + `broken.jpg` 坏图 + `notes.txt` + `__MACOSX/._sample_road.jpg`，1,342,287 字节；默认多边形，GSD=5.0、buffer_m=8.0、conf=0.25、`include_annotated=1`）：`totals = images 4 / processed 3 / failed 1 / with_target 3 / critical 3 / no_target 0 / events 85 / events_critical 10 / events_warn 10 / events_info 65 / annotated_files 3`；`broken.jpg` 为 `invalid_image`，`notes.txt` 与 `__MACOSX` 被跳过；标注图 ZIP 含 3 张 `*_annotated.jpg`；台账登记 3 条走廊条目（`items 3 / corridor_items 3 / corridor_with_target 3 / critical 3`）。逐图：`sample_road.jpg` 32 事件（4/3/25）与单图实测一致；`sample_road_c.jpg` 30 事件（2/3/25）与使用其自身多边形的既有批量演示一致；`sample_road_b.jpg` 23 事件（4/4/15），多于既有批量演示用其自身多边形得到的 22 事件（3/7/12）——原因是批量接口让所有帧共用同一多边形，不是模型或阈值变化。
 
 ![轨道 A 走廊 ZIP 批量检测截图](service_corridor_batch_screenshot.png)
 
-轨道 A 相关错误码：`track_disabled`（503，未配置 `--corridor-weights` 时访问 `/corridor`、`/api/corridor/inspect` 或 `/api/corridor/inspect_batch`）、`invalid_corridor`（400，多边形点数/形状/坐标非法，或批量查询缺少/无法解析 `corridor_polygon`）、`invalid_gsd` / `invalid_buffer`（400）、`invalid_image_b64`（400）、`invalid_json`（400）、`invalid_query`（400，批量查询数字参数非法）、`empty_zip` / `invalid_zip` / `too_many_images` / `zip_too_large`（400/400/413/413，同绝缘子批量）、`unsupported_media_type`（415）、`payload_too_large`（413，JSON 超过 12 MB、ZIP 超过 32 MB 或解码图片超过 8 MB）。`serve_insulator.py` 单轨入口未配置轨道 A 时，上述三个路径返回 503 `track_disabled`。
+逐图 manifest 实测（真实双轨服务；ZIP = `corridor_manifest.json`（即 `demo/batch_manifest.json`）+ 三张样例图，1,342,619 字节；不传查询参数、`include_annotated=1`）：`manifest = used true / file corridor_manifest.json / entries 3 / matched 3 / unknown_images [] / name demo_sortie_3_frames`，`totals = images 3 / processed 3 / failed 0 / events 84 / events_critical 9 / events_warn 13 / events_info 62 / annotated_files 3`；逐图 `sample_road.jpg svc-0001` 32（4/3/25）、`sample_road_b.jpg svc-0002` 22（3/7/12）、`sample_road_c.jpg svc-0003` 30（2/3/25），每张 `config_source = manifest_image`、`buffer_px = 160.0`。与离线 `demo/batch/batch_report.json` 三张图的事件数、分级计数与多边形逐项一致；对比共享查询多边形批量，`sample_road_b.jpg` 从 23（4/4/15）恢复为 22（3/7/12）。截图见 `docs/service_corridor_manifest_screenshot.png`（页面清空上方多边形，仅依赖 ZIP 内 manifest；截图台账编号 0004–0006 来自此前 API 实测，逻辑相同）。
+
+![轨道 A 走廊 ZIP 逐图 manifest 批量截图](service_corridor_manifest_screenshot.png)
+
+
+
+轨道 A 相关错误码：`track_disabled`（503，未配置 `--corridor-weights` 时访问 `/corridor`、`/api/corridor/inspect` 或 `/api/corridor/inspect_batch`）、`invalid_corridor`（400，多边形点数/形状/坐标非法，或无 manifest 且批量查询缺少/无法解析 `corridor_polygon`）、`invalid_manifest`（400，ZIP 根目录 `corridor_manifest.json` 结构/字段非法、重复、JSON 解析失败或同时存在多个）、`manifest_too_large`（413，manifest 超过 64 KB）、`invalid_gsd` / `invalid_buffer`（400）、`invalid_image_b64`（400）、`invalid_json`（400）、`invalid_query`（400，批量查询数字参数非法）、`empty_zip` / `invalid_zip` / `too_many_images` / `zip_too_large`（400/400/413/413，同绝缘子批量）、`unsupported_media_type`（415）、`payload_too_large`（413，JSON 超过 12 MB、ZIP 超过 32 MB 或解码图片超过 8 MB）。`serve_insulator.py` 单轨入口未配置轨道 A 时，上述三个路径返回 503 `track_disabled`。
 
 ## 接口（绝缘子单轨入口 `serve_insulator.py`）
 
@@ -156,10 +169,11 @@ curl -s http://127.0.0.1:8000/api/reviews/export -o service_review_export.json
 | 400 | `invalid_query` / `invalid_conf` / `invalid_critical_conf` | 查询参数非数字；`conf` 不在 `(0,1]`；`critical_conf < conf` |
 | 400 | `invalid_zip` / `empty_zip` | 无法解析 ZIP / ZIP 中没有可处理的图片条目 |
 | 400 | `invalid_corridor` / `invalid_gsd` / `invalid_buffer` / `invalid_image_b64` | 轨道 A 多边形或参数非法 / Base64 非法 |
+| 400 | `invalid_manifest` | ZIP 根目录 `corridor_manifest.json` 结构/字段/JSON 非法或重复 |
 | 400 | `invalid_json` / `invalid_review_status` / `invalid_note` | 复核状态请求体不是 JSON 对象 / 缺少或非法 `status` / `note` 超 200 字符或非字符串 |
 | 411 | `length_required` | 缺少 `Content-Length` |
 | 413 | `payload_too_large` | 图片超过 8 MB、ZIP 超过 32 MB、复核状态请求体超过 8192 字节，或 ZIP 内单张图片超过 8 MB（后者在批量响应的 `items` 中标记失败项） |
-| 413 | `too_many_images` / `zip_too_large` | ZIP 中图片超过 50 张 / 解压后总大小超过 128 MB |
+| 413 | `too_many_images` / `zip_too_large` / `manifest_too_large` | ZIP 中图片超过 50 张 / 解压后总大小超过 128 MB / `corridor_manifest.json` 超过 64 KB |
 | 415 | `unsupported_media_type` | 图片 `Content-Type` 不是 `image/*` / `application/octet-stream`；ZIP 不是 `application/zip` / `application/x-zip-compressed` / `application/octet-stream`；复核状态接口不是 `application/json` |
 | 404 | `not_found` / `review_not_found` | 未知路径 / 未知复核编号 |
 | 503 | `track_disabled` | 轨道 A 未配置权重时访问 `/corridor`、`/api/corridor/inspect` 或 `/api/corridor/inspect_batch` |
@@ -260,7 +274,7 @@ python3 build_insulator_robustness_report.py --report docs/cplid_robustness.json
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 15 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 9 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、复核导入 HTTP 流程与错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 8 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗、复核 JSON 导入合并/幂等/备注保留与离线导出合并；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 90 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 15 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 9 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、复核导入 HTTP 流程与错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 8 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗、复核 JSON 导入合并/幂等/备注保留与离线导出合并；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 13 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、逐图 `corridor_manifest.json`（`items` 离线兼容格式、`defaults + images` 格式、优先级、缺多边形与非法单图失败、结构校验/重复/超 64 KB、HTTP manifest-only 上传）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 95 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 

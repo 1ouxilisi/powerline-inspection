@@ -31,6 +31,11 @@ from .service import (
 
 MAX_CORRIDOR_JSON_BYTES = 12 * 1024 * 1024
 MAX_POLYGON_POINTS = 64
+MANIFEST_FILENAME = "corridor_manifest.json"
+MAX_MANIFEST_BYTES = 64 * 1024
+MANIFEST_PARAM_KEYS = {
+    "corridor_polygon", "gsd_cm_per_px", "buffer_m", "buffer_ratio", "conf",
+}
 
 CORRIDOR_PAGE_HTML = """<!doctype html>
 <html lang="zh-CN">
@@ -92,11 +97,11 @@ CORRIDOR_PAGE_HTML = """<!doctype html>
       <span id="status" class="status">等待选择图片</span>
     </div>
     <textarea id="poly" rows="3" spellcheck="false">[[0.37, 0.0], [0.54, 0.0], [0.61, 0.55], [0.58, 1.0], [0.27, 1.0], [0.42, 0.55]]</textarea>
-    <p class="sub">corridor_polygon：归一化 [x,y] 点（0..1），默认值来自 corridor.example.json。GSD 留空时使用归一化像素比例缓冲区（无米制距离）；填入 GSD 后按 buffer_m 计算近似米制缓冲，仍为调用方假设值，未做现场标定。</p>
+    <p class="sub">corridor_polygon：归一化 [x,y] 点（0..1），默认值来自 corridor.example.json。GSD 留空时使用归一化像素比例缓冲区（无米制距离）；填入 GSD 后按 buffer_m 计算近似米制缓冲，仍为调用方假设值，未做现场标定。ZIP 根目录放 corridor_manifest.json 时按文件名逐图覆盖参数；把上方多边形清空则只依赖 manifest。</p>
     <div class="row" style="margin-top:14px; border-top:1px solid var(--line); padding-top:12px;">
       <input id="zipfile" type="file" accept=".zip,application/zip">
       <button id="gozip" type="button">ZIP 批量检测</button>
-      <span id="bstatus" class="status">批量：等待选择 ZIP（最多 50 张 / 32 MB，共用上方多边形与 GSD/buffer 参数）</span>
+      <span id="bstatus" class="status">批量：等待选择 ZIP（最多 50 张 / 32 MB；根目录可选 corridor_manifest.json 逐图覆盖多边形/GSD/buffer/conf，上方参数作默认值）</span>
     </div>
     <div id="bpanel" style="display:none; margin-top:12px;">
       <div id="bmetrics"></div>
@@ -115,7 +120,7 @@ CORRIDOR_PAGE_HTML = """<!doctype html>
     </div>
   </div>
 
-  <footer>接口：POST /api/corridor/inspect（JSON：image_b64 + corridor_polygon，可选 gsd_cm_per_px / buffer_m / buffer_ratio / conf / name）· POST /api/corridor/inspect_batch（原始 ZIP + 查询参数 corridor_polygon 等）· 复核台账与绝缘子页共享：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
+  <footer>接口：POST /api/corridor/inspect（JSON：image_b64 + corridor_polygon，可选 gsd_cm_per_px / buffer_m / buffer_ratio / conf / name）· POST /api/corridor/inspect_batch（原始 ZIP；查询参数 corridor_polygon 等作默认值，ZIP 根目录 corridor_manifest.json 可逐图覆盖）· 复核台账与绝缘子页共享：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
   边界：模型在 VisDrone 交通目标上训练，不检测绝缘子、金具、鸟巢、导线断股；GSD/缓冲区未标定；服务无鉴权/HTTPS/队列，仅本机演示。</footer>
 </div>
 <script>
@@ -199,11 +204,14 @@ btn.addEventListener('click', async () => {
 btnZip.addEventListener('click', async () => {
   const file = zipEl.files && zipEl.files[0];
   if (!file) { bstatus.textContent = '请先选择一个 ZIP 压缩包'; return; }
-  let poly;
-  try { poly = JSON.parse(polyEl.value); } catch (e) { bstatus.textContent = '走廊多边形不是合法 JSON'; return; }
+  const polyText = (polyEl.value || '').trim();
+  let poly = null;
+  if (polyText) {
+    try { poly = JSON.parse(polyText); } catch (e) { bstatus.textContent = '走廊多边形不是合法 JSON（或清空后仅用 ZIP 内 manifest）'; return; }
+  }
   const gsdText = (gsdEl.value || '').trim();
   const qs = new URLSearchParams();
-  qs.set('corridor_polygon', JSON.stringify(poly));
+  if (poly) qs.set('corridor_polygon', JSON.stringify(poly));
   qs.set('conf', confEl.value || '0.25');
   qs.set('buffer_m', bufEl.value || '8.0');
   if (gsdText) qs.set('gsd_cm_per_px', gsdText);
@@ -223,11 +231,16 @@ btnZip.addEventListener('click', async () => {
     bmetrics.appendChild(metric('含目标 / 无目标', t.with_target + ' / ' + t.no_target));
     bmetrics.appendChild(metric('含严重图像', String(t.critical), t.critical ? 'crit' : 'ok'));
     bmetrics.appendChild(metric('事件 总数 / 严重 / 关注 / 提示', t.events + ' / ' + t.events_critical + ' / ' + t.events_warn + ' / ' + t.events_info));
+    if (data.manifest && data.manifest.used) {
+      const mm = data.manifest;
+      bmetrics.appendChild(metric('逐图 manifest', '匹配 ' + mm.matched + ' / ' + mm.entries + ' · 未知 ' + mm.unknown_images.length, mm.unknown_images.length ? 'warn' : 'ok'));
+    }
     data.items.forEach(function(it) {
       const div = document.createElement('div');
       if (it.ok) {
+        const src = it.config_source === 'manifest_image' ? ' · manifest' : (it.config_source === 'manifest_defaults' ? ' · manifest 默认' : '');
         div.textContent = (it.summary.max_level === 'critical' ? '● ' : '○ ') + it.image + ' · 事件 ' + it.summary.total +
-          '（' + it.summary.counts.critical + '/' + it.summary.counts.warn + '/' + it.summary.counts.info + '）· ' + it.review_id;
+          '（' + it.summary.counts.critical + '/' + it.summary.counts.warn + '/' + it.summary.counts.info + '）· ' + it.review_id + src;
       } else {
         div.className = 'warn';
         div.textContent = '✕ ' + it.image + ' · ' + it.error;
@@ -283,6 +296,94 @@ def validate_polygon(raw: Any) -> list[list[float]]:
             raise ServiceError(400, "invalid_corridor", "corridor_polygon 坐标必须在 0..1 内")
         pts.append([x, y])
     return pts
+
+
+def _manifest_config(raw: Any, where: str) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ServiceError(400, "invalid_manifest", f"{where} 需要 JSON 对象")
+    unknown = sorted(set(raw) - MANIFEST_PARAM_KEYS)
+    if unknown:
+        raise ServiceError(
+            400, "invalid_manifest",
+            f"{where} 含未知字段：{', '.join(unknown)}（允许 {', '.join(sorted(MANIFEST_PARAM_KEYS))}）",
+        )
+    return {k: v for k, v in raw.items() if v is not None}
+
+
+def parse_corridor_manifest(raw: bytes) -> dict[str, Any]:
+    """解析 ZIP 根目录 corridor_manifest.json：defaults + images[name] 覆盖项。"""
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise ServiceError(
+            413, "manifest_too_large",
+            f"corridor_manifest.json 超过上限 {MAX_MANIFEST_BYTES} 字节",
+        )
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except Exception:
+        raise ServiceError(400, "invalid_manifest", "corridor_manifest.json 不是合法 UTF-8 JSON")
+    if not isinstance(obj, dict):
+        raise ServiceError(400, "invalid_manifest", "corridor_manifest.json 顶层需要 JSON 对象")
+    unknown = sorted(set(obj) - {"defaults", "images", "items", "name", "note"})
+    if unknown:
+        raise ServiceError(
+            400, "invalid_manifest",
+            f"corridor_manifest.json 含未知顶层字段：{', '.join(unknown)}（支持 defaults / images / items）",
+        )
+    defaults = _manifest_config(obj.get("defaults", {}), "defaults")
+    raw_images = obj.get("images", {})
+    if not isinstance(raw_images, dict):
+        raise ServiceError(400, "invalid_manifest", "manifest.images 需要以图片文件名为键的对象")
+    images: dict[str, dict[str, Any]] = {}
+    for key, value in raw_images.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ServiceError(400, "invalid_manifest", "manifest.images 的文件名键必须是非空字符串")
+        name = sanitize_image_name(key)
+        if not name:
+            raise ServiceError(400, "invalid_manifest", f"manifest.images 含非法文件名：{key!r}")
+        if name in images:
+            raise ServiceError(
+                400, "invalid_manifest",
+                f"manifest.images 文件名归一化后重复：{name}",
+            )
+        images[name] = _manifest_config(value, f"images.{key}")
+    raw_items = obj.get("items")
+    if raw_items is not None:
+        if not isinstance(raw_items, list):
+            raise ServiceError(400, "invalid_manifest", "manifest.items 需要数组（与离线 inspect_batch.py manifest 同格式）")
+        item_allowed = MANIFEST_PARAM_KEYS | {
+            "corridor", "id", "image", "line_id", "tower_span", "source", "note",
+        }
+        for i, raw_item in enumerate(raw_items):
+            where = f"items[{i}]"
+            if not isinstance(raw_item, dict):
+                raise ServiceError(400, "invalid_manifest", f"{where} 需要 JSON 对象")
+            unknown_item = sorted(set(raw_item) - item_allowed)
+            if unknown_item:
+                raise ServiceError(
+                    400, "invalid_manifest",
+                    f"{where} 含未知字段：{', '.join(unknown_item)}",
+                )
+            image_value = raw_item.get("image")
+            if not isinstance(image_value, str) or not image_value.strip():
+                raise ServiceError(400, "invalid_manifest", f"{where} 缺少 image 文件名")
+            name = sanitize_image_name(image_value)
+            if not name:
+                raise ServiceError(400, "invalid_manifest", f"{where}.image 含非法文件名：{image_value!r}")
+            if name in images:
+                raise ServiceError(400, "invalid_manifest", f"manifest 文件名归一化后重复：{name}")
+            cfg = {
+                k: v for k, v in raw_item.items()
+                if (k in MANIFEST_PARAM_KEYS or k == "corridor") and v is not None
+            }
+            if "corridor" in cfg:
+                if "corridor_polygon" in cfg:
+                    raise ServiceError(400, "invalid_manifest", f"{where} 同时提供 corridor 与 corridor_polygon")
+                cfg["corridor_polygon"] = cfg.pop("corridor")
+            images[name] = cfg
+    name = obj.get("name")
+    if name is not None and not isinstance(name, str):
+        raise ServiceError(400, "invalid_manifest", "manifest.name 需要字符串")
+    return {"defaults": defaults, "images": images, "name": name or ""}
 
 
 def annotate_corridor_image(
@@ -459,19 +560,22 @@ class CorridorInspectionService:
         self,
         zip_bytes: bytes,
         *,
-        corridor_polygon: Any,
+        corridor_polygon: Any = None,
         gsd_cm_per_px: Any = None,
         buffer_m: Any = None,
         buffer_ratio: Any = None,
         conf: Any = None,
         include_annotated: bool = False,
     ) -> dict[str, Any]:
-        """在内存中解压 ZIP，对其中图片共用同一走廊多边形逐张推理；单张失败不中断整批。"""
-        polygon, conf, buffer_ratio, buffer_m, gsd = self._validate_params(
-            corridor_polygon,
+        """在内存中解压 ZIP 逐张推理；查询参数作默认值，ZIP 根目录 corridor_manifest.json 可按文件名逐图覆盖。"""
+        poly_given = corridor_polygon is not None
+        q_poly, q_conf, q_buffer_ratio, q_buffer_m, q_gsd = self._validate_params(
+            corridor_polygon if poly_given else [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
             gsd_cm_per_px=gsd_cm_per_px, buffer_m=buffer_m,
             buffer_ratio=buffer_ratio, conf=conf,
         )
+        if not poly_given:
+            q_poly = None
         if not zip_bytes:
             raise ServiceError(400, "empty_zip", "请求体为空，需要 ZIP 压缩包")
         if len(zip_bytes) > self.max_batch_upload_bytes:
@@ -485,11 +589,20 @@ class CorridorInspectionService:
             raise ServiceError(400, "invalid_zip", "无法解析 ZIP 压缩包")
         with zf:
             entries: list[tuple[str, zipfile.ZipInfo]] = []
+            manifest_info: zipfile.ZipInfo | None = None
             for info in zf.infolist():
                 if info.is_dir():
                     continue
                 parts = info.filename.replace("\\", "/").split("/")
                 if "__MACOSX" in parts:
+                    continue
+                rel = info.filename.replace("\\", "/")
+                while rel.startswith("./"):
+                    rel = rel[2:]
+                if rel == MANIFEST_FILENAME:
+                    if manifest_info is not None:
+                        raise ServiceError(400, "invalid_manifest", "ZIP 根目录只能有一个 corridor_manifest.json")
+                    manifest_info = info
                     continue
                 name = sanitize_image_name(info.filename)
                 if not name or name.startswith("."):
@@ -511,6 +624,49 @@ class CorridorInspectionService:
                     f"解压后总大小超过上限 {self.max_batch_uncompressed_bytes} 字节",
                 )
             entries.sort(key=lambda pair: pair[1].filename)
+
+            manifest_used = False
+            manifest_defaults: dict[str, Any] = {}
+            manifest_images: dict[str, dict[str, Any]] = {}
+            manifest_meta: dict[str, Any] = {
+                "used": False, "file": None, "entries": 0, "matched": 0, "unknown_images": [],
+            }
+            if manifest_info is not None:
+                if int(manifest_info.file_size) > MAX_MANIFEST_BYTES:
+                    raise ServiceError(
+                        413, "manifest_too_large",
+                        f"corridor_manifest.json 超过上限 {MAX_MANIFEST_BYTES} 字节",
+                    )
+                try:
+                    with zf.open(manifest_info, "r") as fh:
+                        raw_manifest = fh.read(MAX_MANIFEST_BYTES + 1)
+                except Exception:
+                    raise ServiceError(400, "invalid_manifest", "读取 corridor_manifest.json 失败")
+                if len(raw_manifest) > MAX_MANIFEST_BYTES:
+                    raise ServiceError(
+                        413, "manifest_too_large",
+                        f"corridor_manifest.json 超过上限 {MAX_MANIFEST_BYTES} 字节",
+                    )
+                parsed_manifest = parse_corridor_manifest(raw_manifest)
+                manifest_used = True
+                manifest_defaults = parsed_manifest["defaults"]
+                manifest_images = parsed_manifest["images"]
+                entry_names = {name for name, _ in entries}
+                unknown_images = sorted(k for k in manifest_images if k not in entry_names)
+                manifest_meta = {
+                    "used": True,
+                    "file": MANIFEST_FILENAME,
+                    "entries": len(manifest_images),
+                    "matched": len(manifest_images) - len(unknown_images),
+                    "unknown_images": unknown_images,
+                }
+                if parsed_manifest.get("name"):
+                    manifest_meta["name"] = parsed_manifest["name"]
+            elif q_poly is None:
+                raise ServiceError(
+                    400, "invalid_corridor",
+                    "缺少 corridor_polygon 查询参数（或在 ZIP 根目录提供 corridor_manifest.json）",
+                )
 
             items: list[dict[str, Any]] = []
             total_read = 0
@@ -550,19 +706,52 @@ class CorridorInspectionService:
                             "message": f"单张图片超过上限 {self.max_upload_bytes} 字节",
                         })
                         continue
+                    item_cfg: dict[str, Any] = {
+                        "corridor_polygon": q_poly,
+                        "gsd_cm_per_px": q_gsd,
+                        "buffer_m": q_buffer_m,
+                        "buffer_ratio": q_buffer_ratio,
+                        "conf": q_conf,
+                    }
+                    config_source = "query"
+                    if manifest_used and manifest_defaults:
+                        item_cfg.update(manifest_defaults)
+                        config_source = "manifest_defaults"
+                    if manifest_used and name in manifest_images:
+                        item_cfg.update(manifest_images[name])
+                        config_source = "manifest_image"
+                    try:
+                        eff_poly, eff_conf, eff_ratio, eff_bm, eff_gsd = self._validate_params(
+                            item_cfg.get("corridor_polygon"),
+                            gsd_cm_per_px=item_cfg.get("gsd_cm_per_px"),
+                            buffer_m=item_cfg.get("buffer_m"),
+                            buffer_ratio=item_cfg.get("buffer_ratio"),
+                            conf=item_cfg.get("conf"),
+                        )
+                    except ServiceError as err:
+                        items.append({
+                            **entry, "ok": False, "error": err.code,
+                            "message": (
+                                f"manifest 配置无效：{err.message}"
+                                if config_source != "query" else err.message
+                            ),
+                            "config_source": config_source,
+                        })
+                        continue
                     try:
                         result = self.inspect(
                             data,
-                            corridor_polygon=polygon,
-                            gsd_cm_per_px=gsd,
-                            buffer_m=buffer_m,
-                            buffer_ratio=buffer_ratio,
-                            conf=conf,
+                            corridor_polygon=eff_poly,
+                            gsd_cm_per_px=eff_gsd,
+                            buffer_m=eff_bm,
+                            buffer_ratio=eff_ratio,
+                            conf=eff_conf,
                             image_name=name,
                         )
                     except ServiceError as err:
                         items.append({
                             **entry, "ok": False, "error": err.code, "message": err.message,
+                            "config_source": config_source,
                         })
                         continue
                     items.append({
@@ -574,6 +763,7 @@ class CorridorInspectionService:
                         "image_size": result["image_size"],
                         "image_quality": result["image_quality"],
                         "operating_point": result["operating_point"],
+                        "config_source": config_source,
                     })
                     if out_zf is not None:
                         stem = name.rsplit(".", 1)[0]
@@ -600,33 +790,53 @@ class CorridorInspectionService:
             "events_info": sum(x["summary"]["counts"]["info"] for x in ok_items),
             "annotated_files": annotated_count,
         }
-        metric_mode = gsd is not None
+        metric_mode = q_gsd is not None
+        if manifest_used:
+            corridor_block: dict[str, Any] = {
+                "mode": "per_image_manifest",
+                "polygon_norm": q_poly,
+                "buffer_ratio": q_buffer_ratio,
+                "buffer_m": q_buffer_m if metric_mode else None,
+                "gsd_cm_per_px": q_gsd,
+            }
+        else:
+            corridor_block = {
+                "polygon_norm": q_poly,
+                "mode": "metric_gsd" if metric_mode else "normalized_proxy",
+                "buffer_ratio": q_buffer_ratio,
+                "buffer_m": q_buffer_m if metric_mode else None,
+                "gsd_cm_per_px": q_gsd,
+            }
+        scope_note = (
+            "ZIP 仅在本机内存中解压，不落盘；最多 50 张图片、ZIP 32 MB、解压总量 128 MB、单张 8 MB。"
+            "仅演示走廊外部隐患代理检测与分级，不是电力设备缺陷检测；GSD/缓冲区为调用方假设值，"
+            "所有结果均需人工复核。"
+        )
+        if manifest_used:
+            scope_note = (
+                "ZIP 根目录含 corridor_manifest.json：按文件名逐图覆盖 corridor_polygon / "
+                "gsd_cm_per_px / buffer_m / buffer_ratio / conf，未配置字段继承 manifest.defaults "
+                "与查询参数；未知图片名忽略并计数，非法单图配置只记该图失败。"
+                + scope_note
+            )
+        else:
+            scope_note = "所有帧共用查询参数中的走廊多边形与缓冲参数。" + scope_note
         payload: dict[str, Any] = {
             "track": "corridor",
             "project": "powerline-uav-inspection",
             "task": "电力线路走廊外部隐患巡检（本地 HTTP ZIP 批量）",
             "weights": self.weights_name,
-            "corridor": {
-                "polygon_norm": polygon,
-                "mode": "metric_gsd" if metric_mode else "normalized_proxy",
-                "buffer_ratio": buffer_ratio,
-                "buffer_m": buffer_m if metric_mode else None,
-                "gsd_cm_per_px": gsd,
-            },
+            "corridor": corridor_block,
             "operating_point": {
-                "conf": conf, "iou": self.iou, "imgsz": self.imgsz,
-                "buffer_ratio": buffer_ratio, "buffer_m": buffer_m,
-                "gsd_cm_per_px": gsd,
+                "conf": q_conf, "iou": self.iou, "imgsz": self.imgsz,
+                "buffer_ratio": q_buffer_ratio, "buffer_m": q_buffer_m,
+                "gsd_cm_per_px": q_gsd,
             },
+            "manifest": manifest_meta,
             "totals": totals,
             "items": items,
             "human_review_required": True,
-            "scope_note": (
-                "ZIP 仅在本机内存中解压，不落盘；所有帧共用同一走廊多边形与缓冲参数，"
-                "最多 50 张图片、ZIP 32 MB、解压总量 128 MB、单张 8 MB。仅演示走廊外部隐患"
-                "代理检测与分级，不是电力设备缺陷检测；GSD/缓冲区为调用方假设值，"
-                "所有结果均需人工复核。"
-            ),
+            "scope_note": scope_note,
         }
         if include_annotated:
             payload["annotated_zip_b64"] = base64.b64encode(out_buf.getvalue()).decode("ascii")

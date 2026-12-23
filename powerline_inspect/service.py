@@ -817,12 +817,12 @@ def create_server(
                 )
             query = parse_qs(parsed.query)
             raw_poly = query.get("corridor_polygon", [None])[0]
-            if raw_poly is None:
-                raise ServiceError(400, "invalid_corridor", "缺少 corridor_polygon 查询参数")
-            try:
-                polygon = json.loads(raw_poly)
-            except Exception:
-                raise ServiceError(400, "invalid_corridor", "corridor_polygon 需要 JSON 数组")
+            polygon = None
+            if raw_poly is not None:
+                try:
+                    polygon = json.loads(raw_poly)
+                except Exception:
+                    raise ServiceError(400, "invalid_corridor", "corridor_polygon 需要 JSON 数组")
             conf = _query_float(query, "conf")
             gsd = _query_float(query, "gsd_cm_per_px")
             buffer_m = _query_float(query, "buffer_m")

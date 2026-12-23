@@ -160,6 +160,7 @@ def main() -> None:
     assert (ROOT / "docs/service_corridor_screenshot.png").is_file(), "missing docs/service_corridor_screenshot.png"
     assert (ROOT / "docs/service_corridor_batch_screenshot.png").is_file(), "missing docs/service_corridor_batch_screenshot.png"
     assert (ROOT / "docs/service_review_import_screenshot.png").is_file(), "missing docs/service_review_import_screenshot.png"
+    assert (ROOT / "docs/service_corridor_manifest_screenshot.png").is_file(), "missing docs/service_corridor_manifest_screenshot.png"
     bench = json.loads((ROOT / "docs/service_bench.json").read_text(encoding="utf-8"))
     assert bench.get("report_type") == "service_latency_bench"
     assert [lv["concurrency"] for lv in bench["levels"]] == [1, 2, 4]
