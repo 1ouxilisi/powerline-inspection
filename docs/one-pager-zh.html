@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>电力巡检原型一页纸 · 张鸿鑫</title>
+<style>
+  :root{--ink:#17140f;--muted:#655d50;--line:#d8d0c2;--accent:#a63d1f;--bg:#fcfbf8;}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#efece5}
+  body{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .page{width:210mm;min-height:297mm;margin:0 auto;background:var(--bg);padding:12mm 14mm 10mm}
+  h1,h2,h3{margin:0;font-family:"Noto Serif CJK SC","Songti SC",serif}
+  .top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:2.8mm}
+  .name{font-family:"Noto Serif CJK SC",serif;font-size:16.5pt;font-weight:600}
+  .name span{font-family:"Noto Sans CJK SC",sans-serif;color:var(--muted);font-size:9pt;font-weight:400;margin-left:2mm}
+  .meta{font-size:8.4pt;color:var(--muted);text-align:right;line-height:1.55}
+  h1{font-size:20pt;line-height:1.22;margin-top:3.2mm;letter-spacing:-.01em}
+  .sub{font-size:10.2pt;color:#3b352c;margin:1.6mm 0 0}
+  .lede{margin:3mm 0 2.8mm;padding:2.6mm 3.4mm;background:#f4f0e7;border-left:2.5px solid var(--accent);font-size:9.2pt;line-height:1.6}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
+  .card{border:1px solid var(--line);border-radius:1.8mm;padding:3mm 3.4mm;background:#fffdf9}
+  .tag{font-family:"Noto Sans Mono",monospace;font-size:7.2pt;letter-spacing:.08em;color:var(--accent);text-transform:uppercase}
+  .card h3{font-size:12.4pt;margin:1mm 0 1.4mm}
+  .card ul{margin:0;padding-left:4mm;font-size:8.8pt;line-height:1.58}
+  .card li{margin-bottom:1mm}
+  .num{font-weight:700;color:#17140f}
+  .boundary{font-size:7.9pt;color:#8a4b2d;margin-top:1.5mm;line-height:1.5}
+  .flow{margin:3.2mm 0 2.8mm;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:2.6mm 0;display:flex;align-items:center;justify-content:space-between;gap:1.2mm;font-size:8.2pt}
+  .step{background:#fffdf9;border:1px solid var(--line);border-radius:1.2mm;padding:1.5mm 1.6mm;text-align:center;flex:1}
+  .step b{display:block;font-size:8.4pt}
+  .step span{color:var(--muted);font-size:7.2pt}
+  .arrow{color:var(--accent);font-size:10pt;font-weight:700}
+  .evidence{display:grid;grid-template-columns:1.05fr 1fr;gap:4mm;align-items:start}
+  .evidence h2{font-size:11.8pt;margin-bottom:1.4mm}
+  .evidence p,.evidence li{font-size:8.7pt;line-height:1.58;margin:0 0 1.1mm}
+  .evidence ul{padding-left:4mm;margin:0}
+  .links a{color:#17140f;text-decoration:none;border-bottom:1px solid rgba(166,61,31,.35)}
+  .kicker{font-family:"Noto Sans Mono",monospace;font-size:7.2pt;color:var(--muted);letter-spacing:.08em;margin-bottom:1.3mm}
+  .foot{margin-top:4mm;border-top:1.5px solid var(--ink);padding-top:1.6mm;display:flex;justify-content:space-between;font-size:7.5pt;color:var(--muted)}
+  @page{size:A4;margin:0}
+  @media print{html,body{background:#fff}.page{margin:0}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div class="name">张鸿鑫 <span>欧西 · 独立 AI 应用工程师</span></div>
+    <div class="meta">AI 应用工程 / 视觉检测 / 电力巡检原型<br>远程 · 按里程碑交付</div>
+  </div>
+
+  <h1>电力线路无人机巡检原型：走廊外部隐患 + 绝缘子缺陷</h1>
+  <p class="sub">两条线分开验证、指标不混用；从单图、批处理到统一复核队列，全链路可运行、可复现、可点击复核。</p>
+
+  <div class="lede">
+    <b>一句话：</b>不把交通检测包装成电力缺陷检测。轨道 A 用公开航拍检测器做走廊外部隐患代理；轨道 B 在公开 CPLID 绝缘子数据集上微调 YOLO11n，直接检测绝缘子串与缺陷候选。两边都保留局限说明、人工复核标记和可复跑数据。
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="tag">TRACK A · CORRIDOR HAZARDS</div>
+      <h3>走廊外部隐患代理</h3>
+      <ul>
+        <li><b>方法：</b>YOLO11n / VisDrone 航拍检测器 + 确定性风险规则；<span class="num">score = 100 × 类别权重 × 置信度 × 走廊邻近度</span>，输出 critical / warn / info。</li>
+        <li><b>工程：</b>单图、逐图走廊 manifest 批处理、可选 GSD 米制缓冲（未提供 GSD 时输出 null，不伪造距离）、CSV/JSON/HTML 看板。</li>
+        <li><b>实测：</b>3 张公开样例批处理共 <span class="num">84 个事件（严重 9 / 关注 13 / 提示 62）</span>；最高分 <span class="num">car 81.2</span>；CPU 推理，结果可复跑。</li>
+      </ul>
+      <div class="boundary">边界：VisDrone 车辆/行人/非机动车仅作走廊外部隐患代理，不检测电力设备本体缺陷；GSD 与 8 m 缓冲区为演示假设值。</div>
+    </div>
+
+    <div class="card">
+      <div class="tag">TRACK B · INSULATOR DEFECTS</div>
+      <h3>CPLID 绝缘子缺陷微调</h3>
+      <ul>
+        <li><b>数据：</b>公开 CPLID 848 张（600 正常 + 248 含缺陷），按 normal / defect 分层切分 <span class="num">678 训练 / 170 验证</span>；缺陷部分含合成图像。</li>
+        <li><b>训练：</b>YOLO11n，640 输入，4 vCPU 训练 6 轮约 14 分钟；验证集 <span class="num">mAP50 0.961 / mAP50-95 0.709</span>。</li>
+        <li><b>运行点：</b>扫描后选 640 / conf 0.35：50 张缺陷图检出 <span class="num">48 张</span>；170 张批量核对：<span class="num">48/50 缺陷图、120 正常图 0 误报</span>，49 个 defect 框 = 48 TP + 1 FP。</li>
+      </ul>
+      <div class="boundary">边界：验证集仅 170 张且含合成缺陷，不能代表现场泛化精度；960 输入误报反而增加，已如实记录并保留对比。</div>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div class="step"><b>单图 / 批处理</b><span>走廊风险分级</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>绝缘子批量</b><span>缺陷候选 + 看板</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>统一复核单</b><span>P1 队列 · 6 条演示</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>浏览器复核</b><span>待复核 / 已复核 / 存疑</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>导出 JSON</b><span>本地保存 · 可审计</span></div>
+  </div>
+
+  <div class="evidence">
+    <div>
+      <div class="kicker">EVIDENCE &amp; REPRODUCIBILITY</div>
+      <h2>可核验证据</h2>
+      <ul>
+        <li><b>代码与文档：</b>28 项单测全过；两条轨道的模型卡、CPLID 微调记录、运行点扫描 JSON、170 张验证集批量核对 JSON 均在仓库中。</li>
+        <li><b>在线复核看板：</b>统一队列 + 两条轨道子看板，可点击查看标注图；支持浏览器本地标记与导出复核 JSON（不写回服务器）。</li>
+        <li><b>复现口径：</b>权重与完整数据集不入库，仅保留 5 张演示标注图；训练、评测、批量巡检和复核单生成脚本全部可执行。</li>
+      </ul>
+    </div>
+    <div>
+      <div class="kicker">LINKS &amp; NEXT STEPS</div>
+      <h2>链接与下一步</h2>
+      <ul class="links">
+        <li>仓库：<a href="https://github.com/1ouxilisi/powerline-inspection">github.com/1ouxilisi/powerline-inspection</a></li>
+        <li>在线复核看板：<a href="https://1ouxilisi.github.io/powerline/">1ouxilisi.github.io/powerline/</a></li>
+        <li>微调记录：<a href="https://github.com/1ouxilisi/powerline-inspection/blob/main/docs/CPLID_FINETUNE.md">docs/CPLID_FINETUNE.md</a></li>
+      </ul>
+      <p style="margin-top:1.2mm"><b>下一步缺口：</b>现场线路/杆塔数据与 GSD 标定；现场缺陷复核集上的跨域验证；多帧去重与工单状态持久化。</p>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>张鸿鑫 · 欧西 / AI 应用与工程交付</span>
+    <span>1401360873@qq.com · github.com/1ouxilisi · 2026.12</span>
+  </div>
+</div>
+</body>
+</html>
