@@ -122,12 +122,16 @@ class TestServiceHTTP(unittest.TestCase):
             page = r.read().decode("utf-8")
         self.assertIn("绝缘子缺陷检测", page)
         self.assertIn("/api/inspect", page)
+        self.assertIn("/api/reviews", page)
+        self.assertIn("导出复核 JSON", page)
+        self.assertEqual(data["review_items"], 0)
+        self.assertIn("reviews", data["endpoints"])
         self.assertNotIn("http://", page.replace("http://127.0.0.1", ""))
 
     def test_inspect_http_and_errors(self):
         body = checkerboard_jpeg()
         req = urllib.request.Request(
-            self.url("/api/inspect?conf=0.35"),
+            self.url("/api/inspect?conf=0.35&name=018.jpg"),
             data=body, method="POST",
             headers={"Content-Type": "image/jpeg"},
         )
@@ -136,6 +140,8 @@ class TestServiceHTTP(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertEqual(out["summary"]["defect_count"], 1)
         self.assertIn("annotated_image_b64", out)
+        self.assertEqual(out["review_id"], "svc-0001")
+        self.assertEqual(out["image_name"], "018.jpg")
 
         for path, payload, status, code in [
             ("/api/inspect", b"bad", 400, "invalid_image"),
@@ -151,6 +157,72 @@ class TestServiceHTTP(unittest.TestCase):
             self.assertEqual(ctx.exception.code, status)
             err = json.loads(ctx.exception.read())
             self.assertEqual(err["error"], code)
+
+    def post_status(self, review_id, payload, content_type="application/json"):
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            self.url(f"/api/reviews/{review_id}/status"),
+            data=body, method="POST",
+            headers={"Content-Type": content_type},
+        )
+        return urllib.request.urlopen(req, timeout=5)
+
+    def test_review_ledger_http_flow(self):
+        req = urllib.request.Request(
+            self.url("/api/inspect?conf=0.35&name=018.jpg"),
+            data=checkerboard_jpeg(), method="POST",
+            headers={"Content-Type": "image/jpeg"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            out = json.loads(r.read())
+        self.assertEqual(out["review_id"], "svc-0001")
+
+        with urllib.request.urlopen(self.url("/api/reviews"), timeout=5) as r:
+            data = json.loads(r.read())
+        self.assertEqual(data["totals"]["items"], 1)
+        self.assertEqual(data["totals"]["pending"], 1)
+        self.assertEqual(data["items"][0]["image"], "018.jpg")
+        self.assertNotIn("annotated_image_b64", data["items"][0])
+
+        with self.post_status("svc-0001", {"status": "verified", "note": "人工确认缺陷"}) as r:
+            updated = json.loads(r.read())
+        self.assertEqual(r.status, 200)
+        self.assertEqual(updated["review_status"], "verified")
+        self.assertEqual(updated["review_note"], "人工确认缺陷")
+
+        with urllib.request.urlopen(self.url("/api/reviews/export"), timeout=5) as r:
+            exported = json.loads(r.read())
+            self.assertIn("attachment", r.headers.get("Content-Disposition", ""))
+        self.assertEqual(exported["report_type"], "service_review_ledger")
+        self.assertEqual(exported["totals"]["verified"], 1)
+        self.assertEqual(exported["totals"]["critical"], 1)
+        self.assertEqual(exported["review_queue"][0]["review_status"], "verified")
+
+        with urllib.request.urlopen(self.url("/health"), timeout=5) as r:
+            health = json.loads(r.read())
+        self.assertEqual(health["review_items"], 1)
+
+    def test_review_status_http_errors(self):
+        req = urllib.request.Request(
+            self.url("/api/inspect"), data=checkerboard_jpeg(), method="POST",
+            headers={"Content-Type": "image/jpeg"},
+        )
+        urllib.request.urlopen(req, timeout=10).read()
+        cases = [
+            ("svc-9999", {"status": "verified"}, "application/json", 404, "review_not_found"),
+            ("svc-0001", {"status": "verified"}, "text/plain", 415, "unsupported_media_type"),
+            ("svc-0001", b"{", "application/json", 400, "invalid_json"),
+            ("svc-0001", {"note": "x"}, "application/json", 400, "invalid_review_status"),
+            ("svc-0001", {"status": "done"}, "application/json", 400, "invalid_review_status"),
+            ("svc-0001", {"status": "pending", "note": "x" * 201}, "application/json", 400, "invalid_note"),
+        ]
+        for rid, payload, ctype, status, code in cases:
+            with self.subTest(code=code, status=status):
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    self.post_status(rid, payload, content_type=ctype).read()
+                self.assertEqual(ctx.exception.code, status)
+                err = json.loads(ctx.exception.read())
+                self.assertEqual(err["error"], code)
 
     def test_unknown_path(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:

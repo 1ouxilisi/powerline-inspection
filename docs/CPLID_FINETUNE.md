@@ -163,12 +163,12 @@ python3 build_failure_gallery.py \
 
 ### 本地 HTTP 推理服务
 
-`serve_insulator.py` 将同一权重封装为本地 HTTP 服务：`GET /` 上传页、`GET /health`、`POST /api/inspect`（图片二进制，返回 JSON + 标注图 Base64）。用 ONNX 权重在 4 vCPU 主机 CPU 实测：`018.jpg` 2 个 defect、`036.jpg` 0 个 defect、`0071.jpg` 0 个 defect，非图片返回 400；口径与批量入口一致。标准库实现，无鉴权/HTTPS/队列/复核持久化，仅本地演示；接口与边界见 `docs/API_SERVICE.md`，`tests/test_service.py` 用假预测器覆盖 6 项测试。
+`serve_insulator.py` 将同一权重封装为本地 HTTP 服务：`GET /` 上传页、`GET /health`、`POST /api/inspect`（图片二进制，返回 JSON + 标注图 Base64 + `review_id`），并提供单进程复核台账 `GET /api/reviews`、`POST /api/reviews/{id}/status`（`pending` / `verified` / `flagged` + 可选备注）与 `GET /api/reviews/export`（字段兼容统一复核单 `review_queue`）。传 `--review-log <json>` 时每次状态变更原子写盘、重启恢复，默认仅内存。用 ONNX 权重在 4 vCPU 主机 CPU 实测：`018.jpg` 2 个 defect、`036.jpg` 0 个 defect、`0071.jpg` 0 个 defect，非图片返回 400；口径与批量入口一致。浏览器与 `curl` 实测登记 4 条、标记 1 已复核 + 1 存疑、重启后恢复并导出 `totals = items 4 / pending 2 / verified 1 / flagged 1 / with_defect 2 / critical 2 / normal 2`。标准库实现，无鉴权/HTTPS/限流/并发队列/多用户工单，仅本地演示；接口与边界见 `docs/API_SERVICE.md`，`tests/test_service.py` 8 项与 `tests/test_review_ledger.py` 6 项用假预测器覆盖，不依赖权重（项目共 57 项单测）。
 
 ## 6. 局限与下一步
 
 - 验证集只有 170 张（50 张缺陷图），且 CPLID 缺陷含合成样本；下一步应在自采/现场巡检图上做跨域验证与人工复核。
 - 6 轮 CPU 训练远未到收敛上限；GPU 上更充分训练 + 更高输入分辨率可作为消融。
-- 仍不是生产系统：缺杆塔/线路台账、缺陷类型细分（自爆、破损、闪络、异物）、时序去重与工单闭环。
+- 仍不是生产系统：缺杆塔/线路台账、缺陷类型细分（自爆、破损、闪络、异物）、真实视频时序评测与多用户工单闭环（目前只有本地单进程 JSON 复核台账）。
 - ONNX 模型 10.13 MB 也不入库；当前只在主机 CPU 测过延迟，下一步才是真实边缘设备（Jetson/瑞芯微等）的延迟、内存与功耗实测。
 - 权重文件约 5.3 MB，不提交到 GitHub；按上面脚本可复现。完整 CPLID 数据集不重分发，仓库仅保留 5 张批量演示标注图与 3 张失败样例标注图；数据集遵循 CPLID 原仓库的学术使用约定。

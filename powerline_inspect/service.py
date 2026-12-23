@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import cv2
 import numpy as np
 
 from .insulator import annotate_insulator_image, evaluate_defect_detections
 from .quality import assess_image_quality
+from .review_ledger import ReviewLedger, sanitize_image_name
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 PAGE_HTML = """<!doctype html>
@@ -56,6 +58,13 @@ PAGE_HTML = """<!doctype html>
   .crit { color:var(--crit); } .ok { color:var(--ok); } .warn { color:var(--warn); }
   pre { white-space:pre-wrap; word-break:break-word; font-size:11px; line-height:1.55;
     color:#cfe8ee; max-height:280px; overflow:auto; margin:0; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #1a333c; vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; white-space:nowrap; }
+  select, .note { padding:4px 6px; border-radius:6px; border:1px solid var(--line);
+    background:#0a171d; color:var(--text); font-size:12px; }
+  .note { width:150px; }
+  button.small { padding:4px 10px; font-size:12px; }
   footer { color:var(--muted); font-size:11px; line-height:1.7; margin-top:16px; }
 </style>
 </head>
@@ -86,8 +95,25 @@ PAGE_HTML = """<!doctype html>
     </div>
   </div>
 
-  <footer>接口：POST /api/inspect（请求体为图片二进制，可选 ?conf=0.35&critical_conf=0.50）· 健康检查：GET /health。<br>
-  边界：仅在 CPLID 公开数据集微调权重上做本地演示；缺陷部分含合成图像，验证集仅 170 张；服务未做鉴权/HTTPS/并发队列，不用于生产。</footer>
+  <div class="panel" id="queue-panel" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between">
+      <div><b>服务端复核台账</b> <span id="queue-summary" class="status">加载中…</span></div>
+      <div class="row">
+        <button id="refresh-btn" class="small" type="button">刷新</button>
+        <button id="export-btn" class="small" type="button">导出复核 JSON</button>
+      </div>
+    </div>
+    <div style="overflow:auto; margin-top:10px">
+      <table>
+        <thead><tr><th>编号</th><th>图片</th><th>级别</th><th>缺陷 / 严重 / 关注</th><th>质量</th><th>复核状态</th><th>备注</th><th></th></tr></thead>
+        <tbody id="review-body"><tr><td colspan="8" class="status">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="status" style="margin:10px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。无鉴权，仅本机演示。</p>
+  </div>
+
+  <footer>接口：POST /api/inspect（请求体为图片二进制，可选 ?conf=0.35&critical_conf=0.50&name=036.jpg）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、GET /api/reviews/export · 健康检查：GET /health。<br>
+  边界：仅在 CPLID 公开数据集微调权重上做本地演示；缺陷部分含合成图像，验证集仅 170 张；服务未做鉴权/HTTPS/并发队列/多用户工单，不用于生产。</footer>
 </div>
 <script>
 const fileEl = document.getElementById('file');
@@ -97,6 +123,10 @@ const statusEl = document.getElementById('status');
 const preview = document.getElementById('preview');
 const metrics = document.getElementById('metrics');
 const jsonEl = document.getElementById('json');
+const reviewBody = document.getElementById('review-body');
+const queueSummary = document.getElementById('queue-summary');
+const refreshBtn = document.getElementById('refresh-btn');
+const exportBtn = document.getElementById('export-btn');
 
 function metric(label, value, cls) {
   const row = document.createElement('div');
@@ -111,7 +141,8 @@ btn.addEventListener('click', async () => {
   btn.disabled = true; statusEl.textContent = '推理中…';
   metrics.innerHTML = ''; jsonEl.textContent = ''; preview.style.display = 'none';
   try {
-    const res = await fetch('/api/inspect?conf=' + encodeURIComponent(confEl.value || '0.35'), {
+    const res = await fetch('/api/inspect?conf=' + encodeURIComponent(confEl.value || '0.35') +
+      '&name=' + encodeURIComponent(file.name || ''), {
       method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file
     });
     const data = await res.json();
@@ -126,13 +157,106 @@ btn.addEventListener('click', async () => {
     metrics.appendChild(metric('人工复核', '必需', 'warn'));
     const clean = Object.assign({}, data); delete clean.annotated_image_b64;
     jsonEl.textContent = JSON.stringify(clean, null, 2);
-    statusEl.textContent = '完成';
+    statusEl.textContent = '完成 · 已登记 ' + data.review_id;
+    await loadReviews();
   } catch (err) {
     statusEl.textContent = '失败：' + err.message;
   } finally {
     btn.disabled = false;
   }
 });
+
+function cell(text, cls) {
+  const td = document.createElement('td');
+  if (cls) td.className = cls;
+  td.textContent = text;
+  return td;
+}
+function levelLabel(level) {
+  if (level === 'critical') return '严重';
+  if (level === 'warn') return '关注';
+  return '无缺陷';
+}
+async function loadReviews() {
+  try {
+    const res = await fetch('/api/reviews');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+    const t = data.totals;
+    queueSummary.textContent = '共 ' + t.items + ' 条 · 待复核 ' + t.pending + ' · 已复核 ' + t.verified + ' · 存疑 ' + t.flagged;
+    reviewBody.replaceChildren();
+    if (!data.items.length) {
+      const tr = document.createElement('tr');
+      const td = cell('暂无记录，上传图片完成检测后会登记到这里', 'status');
+      td.colSpan = 8; tr.appendChild(td); reviewBody.appendChild(tr);
+      return;
+    }
+    data.items.forEach(item => {
+      const tr = document.createElement('tr');
+      tr.appendChild(cell(item.review_id));
+      tr.appendChild(cell(item.image));
+      const lv = cell(levelLabel(item.level));
+      lv.className = item.level === 'critical' ? 'crit' : (item.level === 'warn' ? 'warn' : 'ok');
+      tr.appendChild(lv);
+      tr.appendChild(cell(item.defect_count + ' / ' + item.critical_count + ' / ' + item.warn_count));
+      const q = item.image_quality || {};
+      tr.appendChild(cell(q.status === 'ok' ? '正常' : ((q.warning_codes || []).join(' / ') || '—')));
+      const stTd = document.createElement('td');
+      const sel = document.createElement('select');
+      [['pending', '待复核'], ['verified', '已复核'], ['flagged', '存疑']].forEach(pair => {
+        const o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; sel.appendChild(o);
+      });
+      sel.value = item.review_status;
+      stTd.appendChild(sel); tr.appendChild(stTd);
+      const noteTd = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.className = 'note'; inp.maxLength = 200; inp.value = item.review_note || ''; inp.placeholder = '可选备注';
+      noteTd.appendChild(inp); tr.appendChild(noteTd);
+      const actTd = document.createElement('td');
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'small'; saveBtn.type = 'button'; saveBtn.textContent = '保存';
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        try {
+          const r = await fetch('/api/reviews/' + encodeURIComponent(item.review_id) + '/status', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: sel.value, note: inp.value })
+          });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.message || ('HTTP ' + r.status));
+          await loadReviews();
+        } catch (e) {
+          statusEl.textContent = '保存复核状态失败：' + e.message;
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+      actTd.appendChild(saveBtn); tr.appendChild(actTd);
+      reviewBody.appendChild(tr);
+    });
+  } catch (err) {
+    queueSummary.textContent = '加载失败：' + err.message;
+  }
+}
+refreshBtn.addEventListener('click', loadReviews);
+exportBtn.addEventListener('click', async () => {
+  exportBtn.disabled = true;
+  try {
+    const res = await fetch('/api/reviews/export');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'service_review_export.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    statusEl.textContent = '导出失败：' + err.message;
+  } finally {
+    exportBtn.disabled = false;
+  }
+});
+loadReviews();
 </script>
 </body>
 </html>
@@ -159,6 +283,7 @@ class InspectionService:
         critical_conf: float = 0.50,
         iou: float = 0.7,
         max_upload_bytes: int = MAX_UPLOAD_BYTES,
+        ledger: ReviewLedger | None = None,
     ):
         self.predict_fn = predict_fn
         self.weights_name = weights_name
@@ -166,6 +291,7 @@ class InspectionService:
         self.critical_conf = float(critical_conf)
         self.iou = float(iou)
         self.max_upload_bytes = int(max_upload_bytes)
+        self.ledger = ledger if ledger is not None else ReviewLedger()
         self._lock = threading.Lock()
 
     def inspect(
@@ -174,6 +300,7 @@ class InspectionService:
         *,
         conf: float | None = None,
         critical_conf: float | None = None,
+        image_name: str | None = None,
     ) -> dict[str, Any]:
         if not image_bytes:
             raise ServiceError(400, "empty_image", "请求体为空，需要 JPEG/PNG 图片字节")
@@ -205,11 +332,12 @@ class InspectionService:
             raise ServiceError(500, "encode_failed", "标注图编码失败")
         b64 = base64.b64encode(encoded.tobytes()).decode("ascii")
         quality = assess_image_quality(img)
-        return {
+        result = {
             "project": "powerline-uav-inspection",
             "task": "绝缘子缺陷检测（本地 HTTP 服务）",
             "model": {**meta, "weights": meta.get("weights") or self.weights_name},
             "image_size": [w, h],
+            "image_name": sanitize_image_name(image_name),
             "operating_point": {"conf": conf, "critical_conf": critical_conf},
             "image_quality": quality,
             "summary": ev["summary"],
@@ -222,6 +350,9 @@ class InspectionService:
                 "验证集仅 170 张，不能代表现场泛化精度，所有结果均需人工复核。"
             ),
         }
+        item = self.ledger.record(result, image_name=image_name)
+        result["review_id"] = item["review_id"]
+        return result
 
 
 def _query_float(query: dict[str, list[str]], key: str) -> float | None:
@@ -247,11 +378,16 @@ def create_server(
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: N802
             return
 
-        def _send(self, status: int, data: bytes, content_type: str) -> None:
+        def _send(
+            self, status: int, data: bytes, content_type: str,
+            extra_headers: dict[str, str] | None = None,
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            for key, value in (extra_headers or {}).items():
+                self.send_header(key, value)
             self.end_headers()
             self.wfile.write(data)
 
@@ -274,18 +410,79 @@ def create_server(
                     "service": "powerline-insulator-inspection",
                     "weights": service.weights_name,
                     "max_upload_bytes": service.max_upload_bytes,
+                    "review_items": len(service.ledger.list_items()),
                     "endpoints": {
                         "upload_page": "/",
                         "inspect": "POST /api/inspect",
+                        "reviews": "GET /api/reviews",
+                        "review_status": "POST /api/reviews/{id}/status",
+                        "review_export": "GET /api/reviews/export",
                         "health": "GET /health",
                     },
                 })
+            elif path == "/api/reviews":
+                self._json(200, {
+                    "items": service.ledger.list_items(),
+                    "totals": service.ledger.totals(),
+                })
+            elif path == "/api/reviews/export":
+                payload = service.ledger.export(weights=service.weights_name)
+                data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+                self._send(
+                    200, data, "application/json; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="service_review_export.json"'},
+                )
             else:
                 self._json(404, {"error": "not_found", "message": f"未知路径: {path}"})
+
+        def _handle_review_status(self, review_id: str) -> None:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise ServiceError(415, "unsupported_media_type", "请发送 application/json")
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None:
+                raise ServiceError(411, "length_required", "缺少 Content-Length")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length < 0:
+                raise ServiceError(400, "invalid_length", "Content-Length 非法")
+            if length > 8192:
+                raise ServiceError(413, "payload_too_large", "复核请求超过上限 8192 字节")
+            raw = self.rfile.read(length)
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                raise ServiceError(400, "invalid_json", "请求体不是合法 JSON")
+            if not isinstance(payload, dict):
+                raise ServiceError(400, "invalid_json", "请求体需要 JSON 对象")
+            if "status" not in payload:
+                raise ServiceError(400, "invalid_review_status", "缺少 status")
+            try:
+                item = service.ledger.update(
+                    review_id, status=payload.get("status"), note=payload.get("note"),
+                )
+            except ValueError as err:
+                code = "invalid_review_status" if "status" in str(err) else "invalid_note"
+                raise ServiceError(400, code, str(err))
+            except KeyError:
+                raise ServiceError(404, "review_not_found", f"未知复核条目: {review_id}")
+            self._json(200, item)
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
             if parsed.path not in ("/api/inspect", "/inspect"):
+                match = re.fullmatch(r"/api/reviews/([^/]+)/status", parsed.path)
+                if match:
+                    try:
+                        self._handle_review_status(unquote(match.group(1)))
+                    except ServiceError as err:
+                        self._error(err)
+                    except OSError:
+                        traceback.print_exc()
+                        self._error(ServiceError(500, "ledger_write_failed", "复核台账写入失败"))
+                    return
                 self._json(404, {"error": "not_found", "message": f"未知路径: {parsed.path}"})
                 return
             raw_len = self.headers.get("Content-Length")
@@ -315,9 +512,16 @@ def create_server(
                 query = parse_qs(parsed.query)
                 conf = _query_float(query, "conf")
                 critical_conf = _query_float(query, "critical_conf")
-                result = service.inspect(data, conf=conf, critical_conf=critical_conf)
+                image_name = query.get("name", [""])[0]
+                result = service.inspect(
+                    data, conf=conf, critical_conf=critical_conf, image_name=image_name,
+                )
             except ServiceError as err:
                 self._error(err)
+                return
+            except OSError:
+                traceback.print_exc()
+                self._error(ServiceError(500, "ledger_write_failed", "复核台账写入失败"))
                 return
             except Exception:
                 traceback.print_exc()

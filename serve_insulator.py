@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from powerline_inspect.inference import load_model, predict_boxes_with_model
+from powerline_inspect.review_ledger import ReviewLedger
 from powerline_inspect.service import (
     MAX_UPLOAD_BYTES,
     InspectionService,
@@ -28,12 +29,22 @@ def main() -> int:
     ap.add_argument("--iou", type=float, default=0.7)
     ap.add_argument("--max-upload-mb", type=int, default=MAX_UPLOAD_BYTES // (1024 * 1024))
     ap.add_argument("--no-warmup", action="store_true")
+    ap.add_argument("--review-log", default="", help="可选：复核台账 JSON 文件路径（默认仅内存保存）")
+    ap.add_argument("--max-review-items", type=int, default=100)
     args = ap.parse_args()
     if args.max_upload_mb <= 0:
         raise SystemExit("--max-upload-mb 必须为正数")
     weights = Path(args.weights)
     if not weights.is_file():
         raise SystemExit(f"权重不存在: {weights}")
+
+    try:
+        ledger = ReviewLedger(
+            max_items=args.max_review_items,
+            store_path=args.review_log or None,
+        )
+    except (ValueError, OSError) as err:
+        raise SystemExit(f"复核台账初始化失败: {err}")
 
     model = load_model(str(weights))
     weights_name = weights.name
@@ -48,6 +59,7 @@ def main() -> int:
         predict, weights_name=weights_name,
         default_conf=args.conf, critical_conf=args.critical_conf,
         iou=args.iou, max_upload_bytes=args.max_upload_mb * 1024 * 1024,
+        ledger=ledger,
     )
     warmup_ms = None
     if not args.no_warmup:
@@ -58,7 +70,8 @@ def main() -> int:
     server = create_server(args.host, args.port, service)
     print(
         f"serving on http://{args.host}:{args.port}  weights={weights_name}  "
-        f"warmup_ms={warmup_ms}  max_upload={args.max_upload_mb}MB",
+        f"warmup_ms={warmup_ms}  max_upload={args.max_upload_mb}MB  "
+        f"review_log={args.review_log or 'memory'}",
         flush=True,
     )
     try:
