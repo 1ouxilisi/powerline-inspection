@@ -1,0 +1,196 @@
+{
+  "project": "powerline-uav-inspection",
+  "report_type": "service_review_ledger",
+  "generated_at": "2026-12-23T07:50:25+00:00",
+  "source": {
+    "service": "local-http-inspection-service",
+    "weights": "cplid_y11n_640.onnx",
+    "max_items": 100,
+    "persistence": "json_file",
+    "tracks": {
+      "insulator": "cplid_y11n_640.onnx",
+      "corridor": "uav_y11n_960_v31_best.pt"
+    }
+  },
+  "review_queue": [
+    {
+      "track": "insulator",
+      "id": "svc-0005",
+      "review_id": "svc-0005",
+      "image": "0071.jpg",
+      "image_quality": {
+        "status": "ok",
+        "warning_codes": []
+      },
+      "operating_point": {
+        "conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "weights": "cplid_y11n_640.onnx",
+      "review_status": "pending",
+      "review_note": "",
+      "inspected_at": "2026-12-23T07:50:25+00:00",
+      "updated_at": "2026-12-23T07:50:25+00:00",
+      "human_review_required": true,
+      "level": "none",
+      "issue": "未检出缺陷候选（正常候选）",
+      "score": 0.0,
+      "metric_label": "缺陷置信度",
+      "detail": "缺陷候选 0 · 严重 0 · 关注 0 · 绝缘子串 1",
+      "defect_count": 0,
+      "critical_count": 0,
+      "warn_count": 0,
+      "insulator_count": 1,
+      "max_defect_confidence": null
+    },
+    {
+      "track": "insulator",
+      "id": "svc-0004",
+      "review_id": "svc-0004",
+      "image": "018.jpg",
+      "image_quality": {
+        "status": "ok",
+        "warning_codes": []
+      },
+      "operating_point": {
+        "conf": 0.35,
+        "critical_conf": 0.5
+      },
+      "weights": "cplid_y11n_640.onnx",
+      "review_status": "verified",
+      "review_note": "人工复核确认缺陷候选",
+      "inspected_at": "2026-12-23T07:50:25+00:00",
+      "updated_at": "2026-12-23T07:50:25+00:00",
+      "human_review_required": true,
+      "level": "critical",
+      "issue": "检测到绝缘子缺陷候选",
+      "score": 86.0,
+      "metric_label": "缺陷置信度",
+      "detail": "缺陷候选 2 · 严重 1 · 关注 1 · 绝缘子串 1",
+      "defect_count": 2,
+      "critical_count": 1,
+      "warn_count": 1,
+      "insulator_count": 1,
+      "max_defect_confidence": 0.8596
+    },
+    {
+      "track": "corridor",
+      "id": "svc-0003",
+      "review_id": "svc-0003",
+      "image": "sample_road_c.jpg",
+      "image_quality": {
+        "status": "ok",
+        "warning_codes": []
+      },
+      "operating_point": {
+        "conf": 0.25,
+        "iou": 0.7,
+        "imgsz": 960,
+        "buffer_ratio": 0.12,
+        "buffer_m": 8.0,
+        "gsd_cm_per_px": 5.0
+      },
+      "weights": "uav_y11n_960_v31_best.pt",
+      "review_status": "pending",
+      "review_note": "",
+      "inspected_at": "2026-12-23T07:50:24+00:00",
+      "updated_at": "2026-12-23T07:50:24+00:00",
+      "human_review_required": true,
+      "level": "critical",
+      "issue": "目标进入走廊或缓冲区",
+      "score": 80.1,
+      "metric_label": "风险分",
+      "detail": "目标 30 · 严重 2 · 关注 3 · 提示 25",
+      "event_count": 30,
+      "critical_count": 2,
+      "warn_count": 3,
+      "info_count": 25,
+      "max_level": "critical",
+      "max_risk_score": 80.1
+    },
+    {
+      "track": "corridor",
+      "id": "svc-0002",
+      "review_id": "svc-0002",
+      "image": "sample_road_b.jpg",
+      "image_quality": {
+        "status": "ok",
+        "warning_codes": []
+      },
+      "operating_point": {
+        "conf": 0.25,
+        "iou": 0.7,
+        "imgsz": 960,
+        "buffer_ratio": 0.12,
+        "buffer_m": 8.0,
+        "gsd_cm_per_px": 5.0
+      },
+      "weights": "uav_y11n_960_v31_best.pt",
+      "review_status": "flagged",
+      "review_note": "疑似临时停靠，建议下一架次复拍",
+      "inspected_at": "2026-12-23T07:50:24+00:00",
+      "updated_at": "2026-12-23T07:50:25+00:00",
+      "human_review_required": true,
+      "level": "critical",
+      "issue": "目标进入走廊或缓冲区",
+      "score": 78.2,
+      "metric_label": "风险分",
+      "detail": "目标 23 · 严重 4 · 关注 4 · 提示 15",
+      "event_count": 23,
+      "critical_count": 4,
+      "warn_count": 4,
+      "info_count": 15,
+      "max_level": "critical",
+      "max_risk_score": 78.2
+    },
+    {
+      "track": "corridor",
+      "id": "svc-0001",
+      "review_id": "svc-0001",
+      "image": "sample_road.jpg",
+      "image_quality": {
+        "status": "ok",
+        "warning_codes": []
+      },
+      "operating_point": {
+        "conf": 0.25,
+        "iou": 0.7,
+        "imgsz": 960,
+        "buffer_ratio": 0.12,
+        "buffer_m": 8.0,
+        "gsd_cm_per_px": 5.0
+      },
+      "weights": "uav_y11n_960_v31_best.pt",
+      "review_status": "verified",
+      "review_note": "人工复核确认：车辆进入走廊，已转现场安排",
+      "inspected_at": "2026-12-23T07:50:24+00:00",
+      "updated_at": "2026-12-23T07:50:25+00:00",
+      "human_review_required": true,
+      "level": "critical",
+      "issue": "目标进入走廊或缓冲区",
+      "score": 81.2,
+      "metric_label": "风险分",
+      "detail": "目标 32 · 严重 4 · 关注 3 · 提示 25",
+      "event_count": 32,
+      "critical_count": 4,
+      "warn_count": 3,
+      "info_count": 25,
+      "max_level": "critical",
+      "max_risk_score": 81.2
+    }
+  ],
+  "totals": {
+    "items": 5,
+    "pending": 2,
+    "verified": 2,
+    "flagged": 1,
+    "insulator_items": 2,
+    "corridor_items": 3,
+    "with_defect": 1,
+    "normal": 1,
+    "corridor_with_target": 3,
+    "critical": 4
+  },
+  "human_review_required": true,
+  "scope_note": "本台账仅记录本机本地 HTTP 服务的推理结果与人工复核状态，用于演示服务端复核流转与 JSON 导出；无鉴权、非多用户、未接入工单系统，所有条目均需人工复核，不能作为现场验收记录。"
+}

@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；77 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示、不写回）；77 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
 - **轨道 B · 绝缘子缺陷**：在公开 CPLID 数据集上微调 YOLO11n，直接检测 `insulator` 与 `defect`，验证集 mAP50 0.961；运行点扫描推荐 `imgsz=640、conf=0.35`（缺陷图级召回 48/50，defect 框 P 0.98，全验证集仅 1 个 FP）；详见 `docs/CPLID_FINETUNE.md`。
@@ -22,7 +22,7 @@
 - **批处理**：一次加载权重处理多张巡检图（支持逐图走廊 manifest），按风险排序，输出 `batch_report.json`、`batch_summary.csv` 和本地 HTML 巡检看板
 - **绝缘子缺陷（轨道 B）**：`prepare_cplid.py` → `train_cplid.py` → `eval_cplid.py` → `inspect_insulator.py`，支持单图与批量目录，输出 `insulator`/`defect` 框、分级报告、逐图标注与 HTML 看板
 - **多帧时序聚合**：`inspect_sequence.py` 把相邻帧同类事件按 IoU / 中心距贪心关联成 track，输出 `sequence_report.json` 与时间线看板（演示序列由同一张样例图平移裁剪，仅验证聚合/去重逻辑）
-- **统一复核单**：把轨道 A 与轨道 B 的批处理 JSON 汇总为同一 HTML 复核队列（按分数/置信度展示排序，显式标注不同数据源与人工复核要求）
+- **统一复核单**：把轨道 A 与轨道 B 的批处理 JSON 汇总为同一 HTML 复核队列（按分数/置信度展示排序，显式标注不同数据源与人工复核要求）；页面可导入本地双轨服务导出的 `service_review_ledger` JSON（`service_review_export.example.json` 为真实导出示例：3 张走廊批量 + 2 张绝缘子单图，共 5 条，其中 2 已复核 / 1 存疑 / 2 待复核），按 `track:id` 去重后追加到队列，可继续筛选、标记和导出（导出项带 `origin: "service"`），导入条目只在当前浏览器内显示、不上传服务器也不写回服务台账
 - **图像质量前置检查**：单图与批处理在推理前计算分辨率、拉普拉斯清晰度与曝光统计，在逐图报告写 `image_quality`、批量看板标出质量提示；阈值是工程初值，仅提示人工优先查看，不拦截流程
 - **本地 HTTP 服务**：`serve_insulator.py` 加载轨道 B 权重，提供 `GET /` 上传页、`GET /health`、`POST /api/inspect`（单图）与 `POST /api/inspect_batch`（ZIP 内存解压逐张推理，上限 50 张 / 32 MB，可选返回标注图 ZIP）；`serve_inspection.py` 同时加载双轨权重，增加轨道 A 页面 `GET /corridor`、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲两种模式）与 `POST /api/corridor/inspect_batch`（原始 ZIP + 查询参数，所有帧共用同一多边形）；两条入口共用单进程复核台账（`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export`，可选 `--review-log` 原子写 JSON 文件）；标准库实现，无 Web 框架依赖；仅本地演示，无鉴权/HTTPS/队列/多用户工单
 - 附带真实样例的端到端演示与单元测试
@@ -65,7 +65,7 @@ bash scripts/rebuild_demos.sh
 python3 scripts/check_demo_artifacts.py
 ```
 
-该脚本校验五个演示 JSON 的关键汇总、5 个看板的 52 处本地链接、复核单轨道筛选/多帧/失败样例入口、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
+该脚本校验五个演示 JSON 的关键汇总、5 个看板的 53 处本地链接、复核单轨道筛选/多帧/失败样例入口、切片融合 JSON 的指标与 overlap 敏感性、以及一页纸 PDF 是否仍为 1 页；CI 也会执行它。
 
 权重来自旧 UAV 项目（ModelScope：`hongxin123/uav-yolo11n-visdrone-640` 对应 2.0，v3.1 权重为本地 `uav_y11n_960_v31_best.pt`）。仓库不存权重，只存代码、配置、演示样例和结果。
 
@@ -210,6 +210,8 @@ python3 build_sortie_report.py \
 ```
 
 页面支持在浏览器本地把每条标成待复核 / 已复核 / 存疑，按状态（全部 / 待复核 / 已复核 / 存疑）与轨道（全部 / 轨道 A / 轨道 B）组合筛选并导出复核 JSON；筛选只影响当前显示，导出仍包含全部 6 条；状态只保存在当前浏览器 localStorage，不写回服务器。
+
+**导入本地服务台账**：工具栏提供“导入服务台账 JSON”与“示例服务台账”下载。示例文件 `demo/sortie_report/service_review_export.example.json` 是双轨服务 PT 权重的真实导出：3 张走廊样例批量（默认多边形、GSD 5.0、buffer 8.0，85 事件 → `svc-0001/0002/0003`）+ 绝缘子单图 `018.jpg`（2 defect → `svc-0004`）与 `0071.jpg`（0 defect → `svc-0005`），其中 `svc-0001` / `svc-0004` 标为已复核、`svc-0002` 标为存疑并写备注；导出台账 `items 5 / pending 2 / verified 2 / flagged 1 / corridor_items 3 / insulator_items 2 / critical 4`。页面导入时校验 `report_type == "service_review_ledger"` 与 `review_queue`，按 `track:id` 去重后追加 5 行（浅青底、缩略图列写“本地服务条目 / 无在线标注图”，来源列保留 `detail` 与备注），进度变为 `已复核 2 / 11 · 存疑 1`；重复导入提示“跳过 5 条”；非法 JSON 提示导入失败。导入后可继续筛选、改状态、重置和导出（导出每项新增 `origin: "service"`）。导入完全在浏览器 `FileReader` 内完成，不上传服务器、不写回服务台账。Playwright 本地实测：初始 6 行 → 导入 5 条 → 11 行、5 条 `data-origin="service"`，轨道 A 筛选可见 6 行（3 静态 + 3 导入），导出 11 项含 5 条 `origin=service`，重复导入 0 新增 / 跳过 5，非法文件报错且不改队列。
 
 **注意**：两个演示批次来自不同公开数据集、不是同一次真实巡检；队列只是按两轨各自 0–100 输出做展示排序，不代表跨轨可比的现场风险，所有条目仍需人工复核。产物见 `demo/sortie_report/`。
 

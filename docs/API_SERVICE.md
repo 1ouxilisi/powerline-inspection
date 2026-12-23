@@ -213,6 +213,18 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 与批量入口在相同 `conf=0.35` 下口径一致；`036` 仍漏检、`018` 仍多框，说明服务化没有偷偷改变模型行为。服务本身不提升精度，只是增加可调用的应用接口与轻量复核登记。
 
+## 在线复核单导入服务台账
+
+在线统一复核单（`demo/sortie_report/index.html`，站点 `https://1ouxilisi.github.io/powerline/`）的工具栏提供「导入服务台账 JSON」按钮、「示例服务台账」下载链接与导入状态文字。导入对象是本地双轨服务 `GET /api/reviews/export` 导出的 `service_review_ledger` JSON（含 `report_type`、`source`、`totals`、`review_queue`）。
+
+- **校验**：浏览器 `JSON.parse` 后要求 `report_type === "service_review_ledger"` 且 `review_queue` 为数组；否则在状态区显示“导入失败：需要服务导出的 service_review_ledger JSON（含 review_queue）”或“不是合法 JSON”，队列不变。
+- **映射**：每条按 `track`（`corridor` → 轨道 A / 绝缘子 `insulator` → 轨道 B）与 `review_id` 生成行 `data-track` / `data-id`，`data-origin="service"`，`data-initial-status` 取导出的 `review_status`（非法值回退 `pending`）；缩略图列写“本地服务条目 / 无在线标注图”，来源列显示轨道徽章、`detail` 与 `review_note`（如有），中间列为 `review_id` / `issue`、`score` / `metric_label`、状态下拉框与“服务台账”。全部用 `document.createElement` + `textContent` 构建，不把导入内容拼进 HTML。
+- **去重与追加**：按 `track:id` 与现有行（含静态演示行和已导入行）判重，重复或缺少 `review_id` 的条目跳过；导入条目追加在静态队列末尾，不重排原有 6 条演示项。状态区显示“已导入服务台账 N 条（跳过 M 条重复或无效）· 仅本页浏览器内显示”。
+- **交互兼容**：表格用事件委托监听 `change`，导入行与静态行一样可改状态、受状态/轨道组合筛选，并参与进度统计、重置和导出；导出 `items` 每项新增 `origin`（`demo` 或 `service`），其余字段不变。
+- **边界**：导入完全在浏览器 `FileReader`/内存中完成，不上传服务器、不写回服务端台账；导入行不提供在线标注图与原始报告链接；其分数/等级仍沿用导出时口径（两轨不同数据集，不可比）。
+
+仓库内 `demo/sortie_report/service_review_export.example.json`（站点 `powerline/service_review_export.example.json`）是真实导出示例：双轨服务 PT 权重下，`POST /api/corridor/inspect_batch` 上传 3 张走廊样例（默认多边形、GSD 5.0、buffer 8.0）得到 85 事件（`svc-0001/0002/0003`），`POST /api/inspect?conf=0.35` 上传 `018.jpg`（2 defect，critical 0.8596 → `svc-0004`）与 `0071.jpg`（0 defect → `svc-0005`）；随后把 `svc-0001` / `svc-0004` 标为 `verified`、`svc-0002` 标为 `flagged` 并写备注后导出。导出汇总：`items 5 / pending 2 / verified 2 / flagged 1 / corridor_items 3 / insulator_items 2 / with_defect 1 / normal 1 / corridor_with_target 3 / critical 4`。Playwright 本地实测该示例：初始 6 行 → 导入后 11 行（5 行 `data-origin="service"`，状态依次为 `svc-0005 pending`、`svc-0004 verified`、`svc-0003 pending`、`svc-0002 flagged`、`svc-0001 verified`），进度 `已复核 2 / 11 · 存疑 1`；轨道 A 筛选可见 6 行；把 `svc-0005` 改为存疑后进度 `已复核 2 / 11 · 存疑 2`；导出 11 项含 5 条 `origin=service` 且保留 `svc-0005` 的最新状态；重复导入 0 新增 / 跳过 5；非法文件报错且行数保持 11。该示例只验证“服务台账导出 → 在线复核页导入/筛选/标记/再导出”链路，不代表真实工单或现场验收。
+
 ## 单测与边界
 
 `tests/test_service.py` 用假预测器覆盖 13 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 7 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 6 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 8 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；项目共 77 项单测可在无权重环境运行。

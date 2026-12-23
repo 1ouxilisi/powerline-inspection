@@ -160,27 +160,40 @@ def _badge(track: str) -> str:
 
 
 def render_review_script(report: dict[str, Any]) -> str:
-    """浏览器本地复核状态脚本：筛选、已复核/存疑标记、导出 JSON，不写回服务器。"""
+    """浏览器本地复核状态脚本：筛选、标记、导出，并可导入本地服务导出的台账 JSON（不写回服务器）。"""
     report_name = json.dumps(report.get("name", "demo"), ensure_ascii=False)
     js = r"""
 (function () {
   const reportName = __REPORT_NAME__;
   const STORAGE_KEY = "powerline-review:" + reportName;
-  const rows = Array.from(document.querySelectorAll("#review-tbody tr[data-track]"));
+  const tbody = document.getElementById("review-tbody");
   const filterBtns = Array.from(document.querySelectorAll(".filter-btn[data-filter]"));
   const trackBtns = Array.from(document.querySelectorAll(".track-btn[data-track-filter]"));
   const progressEl = document.getElementById("review-progress");
   const exportBtn = document.getElementById("export-review");
   const resetBtn = document.getElementById("reset-review");
+  const importBtn = document.getElementById("import-service");
+  const importInput = document.getElementById("import-service-file");
+  const importStatus = document.getElementById("import-status");
+  const STATUSES = ["pending", "verified", "flagged"];
   let state = {};
   try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (e) { state = {}; }
   let filter = "all";
   let trackFilter = "all";
+  function currentRows() { return Array.from(document.querySelectorAll("#review-tbody tr[data-track]")); }
   const keyOf = row => row.dataset.track + ":" + row.dataset.id;
   function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
   function rowStatus(row) { return row.dataset.status || "pending"; }
+  function applySaved(row) {
+    const saved = state[keyOf(row)];
+    const initial = STATUSES.includes(row.dataset.initialStatus) ? row.dataset.initialStatus : "pending";
+    row.dataset.status = saved && STATUSES.includes(saved.status) ? saved.status : initial;
+    const sel = row.querySelector(".review-status");
+    if (sel) { sel.value = row.dataset.status; sel.className = "review-status status-" + row.dataset.status; }
+  }
   function update() {
     let verified = 0, flagged = 0, shown = 0;
+    const rows = currentRows();
     rows.forEach(row => {
       const st = rowStatus(row);
       if (st === "verified") verified += 1;
@@ -201,29 +214,122 @@ def render_review_script(report: dict[str, Any]) -> str:
     filterBtns.forEach(btn => btn.classList.toggle("active", btn.dataset.filter === filter));
     trackBtns.forEach(btn => btn.classList.toggle("active", btn.dataset.trackFilter === trackFilter));
   }
-  rows.forEach(row => {
-    const key = keyOf(row);
-    const saved = state[key];
-    row.dataset.status = saved && saved.status ? saved.status : "pending";
-    const sel = row.querySelector(".review-status");
-    if (sel) {
-      sel.addEventListener("change", () => {
-        row.dataset.status = sel.value;
-        state[key] = {status: sel.value, updated_at: new Date().toISOString()};
-        save();
-        update();
-      });
-    }
-  });
+  if (tbody) {
+    tbody.addEventListener("change", event => {
+      const sel = event.target.closest(".review-status");
+      if (!sel) return;
+      const row = sel.closest("tr[data-track]");
+      if (!row) return;
+      row.dataset.status = sel.value;
+      state[keyOf(row)] = {status: sel.value, updated_at: new Date().toISOString()};
+      save();
+      update();
+    });
+  }
+  currentRows().forEach(applySaved);
   filterBtns.forEach(btn => btn.addEventListener("click", () => { filter = btn.dataset.filter; update(); }));
   trackBtns.forEach(btn => btn.addEventListener("click", () => { trackFilter = btn.dataset.trackFilter; update(); }));
+
+  function cell(text, cls) {
+    const td = document.createElement("td");
+    if (cls) td.className = cls;
+    td.textContent = text;
+    return td;
+  }
+  function addServiceRow(item) {
+    if (!item || typeof item !== "object") return false;
+    const track = item.track === "corridor" ? "corridor" : "insulator";
+    const id = String(item.review_id || item.id || "").trim();
+    if (!id) return false;
+    if (currentRows().some(r => keyOf(r) === track + ":" + id)) return false;
+    const validStatus = STATUSES.includes(item.review_status) ? item.review_status : "pending";
+    const tr = document.createElement("tr");
+    tr.dataset.track = track; tr.dataset.id = id; tr.dataset.status = validStatus;
+    tr.dataset.initialStatus = validStatus; tr.dataset.origin = "service";
+    tr.appendChild(cell("P1", "prio"));
+    const thumb = document.createElement("td"); thumb.className = "thumb-cell";
+    const t1 = document.createElement("span"); t1.className = "muted"; t1.textContent = "本地服务条目"; thumb.appendChild(t1);
+    thumb.appendChild(document.createElement("br"));
+    const t2 = document.createElement("span"); t2.className = "muted"; t2.textContent = "无在线标注图"; thumb.appendChild(t2);
+    tr.appendChild(thumb);
+    const src = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = "track-badge " + (track === "corridor" ? "b-a" : "b-b");
+    badge.textContent = track === "corridor" ? "轨道 A · 走廊外部隐患" : "轨道 B · 绝缘子缺陷";
+    src.appendChild(badge); src.appendChild(document.createElement("br"));
+    const detail = document.createElement("span"); detail.className = "muted"; detail.textContent = String(item.detail || "");
+    src.appendChild(detail);
+    if (item.review_note) {
+      src.appendChild(document.createElement("br"));
+      const note = document.createElement("span"); note.className = "muted"; note.textContent = "备注：" + item.review_note;
+      src.appendChild(note);
+    }
+    tr.appendChild(src);
+    const idTd = document.createElement("td");
+    const idSpan = document.createElement("span"); idSpan.className = "mono"; idSpan.textContent = id; idTd.appendChild(idSpan);
+    idTd.appendChild(document.createElement("br"));
+    const issue = document.createElement("span"); issue.className = "muted"; issue.textContent = String(item.issue || ""); idTd.appendChild(issue);
+    tr.appendChild(idTd);
+    const scoreTd = document.createElement("td");
+    const sc = Number(item.score);
+    const scSpan = document.createElement("span"); scSpan.className = "score"; scSpan.textContent = Number.isFinite(sc) ? sc.toFixed(1) : "—";
+    scoreTd.appendChild(scSpan); scoreTd.appendChild(document.createElement("br"));
+    const ml = document.createElement("span"); ml.className = "muted"; ml.textContent = String(item.metric_label || ""); scoreTd.appendChild(ml);
+    tr.appendChild(scoreTd);
+    const stTd = document.createElement("td");
+    const sel = document.createElement("select"); sel.className = "review-status status-" + validStatus;
+    sel.setAttribute("aria-label", "复核状态：" + id);
+    [["pending", "待复核"], ["verified", "已复核"], ["flagged", "存疑"]].forEach(pair => {
+      const opt = document.createElement("option"); opt.value = pair[0]; opt.textContent = pair[1]; sel.appendChild(opt);
+    });
+    sel.value = validStatus; stTd.appendChild(sel); tr.appendChild(stTd);
+    const repTd = document.createElement("td");
+    const rep = document.createElement("span"); rep.className = "muted";
+    rep.textContent = item.inspected_at ? "服务台账" : "—";
+    if (item.inspected_at) rep.title = String(item.inspected_at);
+    repTd.appendChild(rep); tr.appendChild(repTd);
+    tbody.appendChild(tr);
+    return true;
+  }
+  function importText(text) {
+    let data;
+    try { data = JSON.parse(String(text || "")); } catch (e) { throw new Error("不是合法 JSON"); }
+    if (!data || data.report_type !== "service_review_ledger" || !Array.isArray(data.review_queue)) {
+      throw new Error("需要服务导出的 service_review_ledger JSON（含 review_queue）");
+    }
+    let added = 0, skipped = 0;
+    data.review_queue.forEach(item => { if (addServiceRow(item)) added += 1; else skipped += 1; });
+    currentRows().forEach(applySaved);
+    update();
+    return {added: added, skipped: skipped};
+  }
+  if (importBtn && importInput) {
+    importBtn.addEventListener("click", () => { importInput.value = ""; importInput.click(); });
+    importInput.addEventListener("change", () => {
+      const file = importInput.files && importInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const res = importText(String(reader.result || ""));
+          if (importStatus) importStatus.textContent = "已导入服务台账 " + res.added + " 条" +
+            (res.skipped ? "（跳过 " + res.skipped + " 条重复或无效）" : "") + " · 仅本页浏览器内显示";
+        } catch (err) {
+          if (importStatus) importStatus.textContent = "导入失败：" + err.message;
+        }
+      };
+      reader.onerror = () => { if (importStatus) importStatus.textContent = "导入失败：读取文件出错"; };
+      reader.readAsText(file);
+    });
+  }
   if (exportBtn) exportBtn.addEventListener("click", () => {
     const payload = {
       report: reportName,
       exported_at: new Date().toISOString(),
-      items: rows.map(row => ({
+      items: currentRows().map(row => ({
         track: row.dataset.track,
         id: row.dataset.id,
+        origin: row.dataset.origin || "demo",
         status: rowStatus(row),
         updated_at: (state[keyOf(row)] || {}).updated_at || null
       }))
@@ -237,7 +343,7 @@ def render_review_script(report: dict[str, Any]) -> str:
   });
   if (resetBtn) resetBtn.addEventListener("click", () => {
     state = {};
-    rows.forEach(row => { row.dataset.status = "pending"; });
+    currentRows().forEach(row => { row.dataset.status = "pending"; });
     save();
     update();
   });
@@ -360,6 +466,9 @@ def render_sortie_html(report: dict[str, Any]) -> str:
   .filter-btn.active {{ border-color:var(--warn); color:var(--warn); background:rgba(255,161,61,.10); }}
   .track-btn.active {{ border-color:var(--info); color:var(--info); background:rgba(88,196,255,.10); }}
   .action-btn.ghost {{ color:var(--muted); }}
+  .review-actions a.action-btn {{ text-decoration:none; }}
+  #import-status {{ font-size:11px; color:var(--muted); max-width:100%; }}
+  tr[data-origin="service"] td {{ background:rgba(88,196,255,.045); }}
   .filter-sep {{ color:#4b5a6b; padding:0 1px; }}
   .progress {{ color:var(--muted); font-size:12px; margin-right:3px; }}
   .review-status {{ appearance:none; background:#10151c; color:var(--warn);
@@ -424,7 +533,11 @@ def render_sortie_html(report: dict[str, Any]) -> str:
     <div class="review-actions">
       <span id="review-progress" class="progress">已复核 0 / {len(report["review_queue"])}</span>
       <button type="button" id="export-review" class="action-btn">导出复核 JSON</button>
+      <button type="button" id="import-service" class="action-btn">导入服务台账 JSON</button>
+      <input type="file" id="import-service-file" accept="application/json,.json" style="display:none">
+      <a class="action-btn ghost" href="service_review_export.example.json" download>示例服务台账</a>
       <button type="button" id="reset-review" class="action-btn ghost">重置</button>
+      <span id="import-status" class="progress"></span>
     </div>
   </div>
   <div class="table-wrap">
@@ -438,7 +551,7 @@ def render_sortie_html(report: dict[str, Any]) -> str:
       </tbody>
     </table>
   </div>
-  <footer>优先级 P1 表示严重条目。队列按各轨道输出的 0–100 分数 / 置信度做统一展示排序，仅用于演示复核入口；两条轨道使用不同数据集与模型，分值不代表可比的现场风险，也不能作为验收依据。</footer>
+  <footer>优先级 P1 表示严重条目。队列按各轨道输出的 0–100 分数 / 置信度做统一展示排序，仅用于演示复核入口；两条轨道使用不同数据集与模型，分值不代表可比的现场风险，也不能作为验收依据。页面可导入本地服务导出的 service_review_ledger JSON（“示例服务台账”即一份真实导出），导入条目仅在当前浏览器内展示与标记，不上传服务器、不写回服务台账。</footer>
 </div>
 {script_html}
 </body>

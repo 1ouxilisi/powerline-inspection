@@ -72,7 +72,9 @@ def main() -> None:
     sortie_html = (ROOT / "demo/sortie_report/index.html").read_text(encoding="utf-8")
     for needle in ['data-track-filter="corridor"', 'data-track-filter="insulator"',
                    'id="export-review"', "</script>", "多帧时序：3 帧 / 145 事件",
-                   'href="../failure_cases/index.html"']:
+                   'href="../failure_cases/index.html"', 'id="import-service"',
+                   'id="import-service-file"', 'service_review_export.example.json',
+                   'service_review_ledger']:
         assert needle in sortie_html, f"sortie html missing {needle!r}"
     assert not re.search(r'src="(?:https?:)?//', sortie_html), "sortie page should not hotlink images"
 
