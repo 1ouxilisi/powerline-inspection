@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电力巡检复核单 · demo_sortie</title>
+<style>
+  :root {
+    --bg:#0d1117; --panel:#161b22; --line:#2a3340; --text:#e6edf3;
+    --muted:#8b949e; --crit:#ff6b6b; --warn:#ffa13d; --info:#58c4ff; --ok:#30d18b;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1260px; margin:0 auto; padding:30px 22px 52px; }
+  header { border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:20px; }
+  .kicker { color:var(--warn); font-size:12px; letter-spacing:.16em; text-transform:uppercase; }
+  h1 { margin:8px 0 6px; font-size:27px; letter-spacing:.01em; }
+  .sub { color:var(--muted); font-size:13px; line-height:1.6; margin:0; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0 16px; }
+  .card { background:linear-gradient(160deg,var(--panel),#10151c); border:1px solid var(--line);
+    border-radius:12px; padding:14px 16px; }
+  .card .label { color:var(--muted); font-size:12px; }
+  .card .value { display:block; font-size:27px; font-weight:700; margin-top:4px; }
+  .card .hint { color:var(--muted); font-size:11px; margin-top:2px; }
+  .warnbox { border:1px solid #5a4520; background:#201a0e; color:#f3d9ad;
+    border-radius:10px; padding:11px 14px; font-size:12px; line-height:1.65; margin-bottom:16px; }
+  .tracks { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px; }
+  .track { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .track h2 { font-size:15px; margin:0 0 6px; }
+  .track p { color:var(--muted); font-size:12px; line-height:1.6; margin:0 0 8px; }
+  .track .links a { color:var(--info); font-size:12px; text-decoration:none; margin-right:12px; }
+  .section-title { font-size:15px; margin:0 0 8px; }
+  .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; min-width:980px; }
+  th { text-align:left; font-size:11px; letter-spacing:.06em; color:var(--muted);
+    font-weight:600; padding:11px 12px; border-bottom:1px solid var(--line); }
+  td { padding:11px 12px; border-bottom:1px solid #1d2530; vertical-align:middle; font-size:12px; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#1a222d; }
+  .prio { color:var(--crit); font-family:ui-monospace,Menlo,monospace; font-weight:700; }
+  .thumb-cell { width:170px; }
+  .thumb { width:154px; height:86px; object-fit:cover; border-radius:8px;
+    border:1px solid var(--line); display:block; background:#080c11; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; color:#d6e4f0; }
+  .muted { color:var(--muted); font-size:11px; line-height:1.5; }
+  .track-badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:10px; font-weight:700; }
+  .b-a { color:#ffd08a; background:rgba(255,161,61,.13); border:1px solid rgba(255,161,61,.35); }
+  .b-b { color:#9adfff; background:rgba(88,196,255,.12); border:1px solid rgba(88,196,255,.35); }
+  .score { font-weight:800; font-size:16px; color:var(--crit); }
+  .pending { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px;
+    color:var(--warn); background:rgba(255,161,61,.12); border:1px solid rgba(255,161,61,.4); }
+  .link { color:var(--info); text-decoration:none; font-size:12px; }
+  footer { color:var(--muted); font-size:11px; line-height:1.7; margin-top:16px; }
+  @media (max-width:760px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .tracks { grid-template-columns:1fr; } h1 { font-size:21px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Powerline Inspection · Unified Review Queue</div>
+    <h1>电力巡检复核单 · demo_sortie</h1>
+    <p class="sub">生成时间：2026-12-23T12:59:08 · 走廊模式：metric_gsd · 所有条目强制人工复核</p>
+  </header>
+
+  <div class="cards">
+    <div class="card"><span class="label">走廊巡检图像</span><span class="value">3</span><span class="hint">轨道 A · 严重事件 9</span></div>
+    <div class="card"><span class="label">绝缘子巡检图像</span><span class="value" style="color:var(--info)">5</span><span class="hint">轨道 B · 含缺陷候选 3 张</span></div>
+    <div class="card"><span class="label">统一复核队列</span><span class="value" style="color:var(--crit)">6</span><span class="hint">仅列两条轨道的严重条目</span></div>
+    <div class="card"><span class="label">人工复核</span><span class="value" style="color:var(--warn)">必需</span><span class="hint">非生产验收结论</span></div>
+  </div>
+
+  <div class="warnbox">本复核单将两个独立演示批次的输出汇总到同一页面，仅用于演示统一复核入口；轨道 A 是 VisDrone 交通目标走廊代理，轨道 B 是 CPLID 公开数据集微调结果，两者不是同一次真实巡检，指标不混用，所有条目均需人工复核。</div>
+
+  <div class="tracks">
+    <div class="track">
+      <h2>轨道 A · 走廊外部隐患</h2>
+      <p>批次：demo_sortie_3_frames · 命中 84 个事件（严重 9 / 关注 13 / 提示 62）· 含严重事件图像 3 张。</p>
+      <div class="links"><a href="../batch/index.html">打开走廊巡检看板 ↗</a><a href="../batch/batch_report.json">原始 JSON ↗</a></div>
+    </div>
+    <div class="track">
+      <h2>轨道 B · 绝缘子缺陷候选</h2>
+      <p>批次：cplid_demo_5_images · 含缺陷候选图像 3 / 5 张 · defect 框 3 个（严重 3 / 关注 0）· 绝缘子串 5 个。</p>
+      <div class="links"><a href="../insulator_batch/index.html">打开绝缘子巡检看板 ↗</a><a href="../insulator_batch/insulator_batch_report.json">原始 JSON ↗</a></div>
+    </div>
+  </div>
+
+  <h2 class="section-title">统一复核队列（按分数 / 置信度排序）</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>优先级</th><th>标注图</th><th>来源</th><th>目标 / 问题</th>
+        <th>分数 / 置信度</th><th>复核状态</th><th>报告</th>
+      </tr></thead>
+      <tbody>
+<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/123_annotated.jpg" alt="123 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">123</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">88.0</span><br><span class="muted">缺陷置信度</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../insulator_batch/items/123_report.json">JSON</a></td></tr>
+<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/010_annotated.jpg" alt="010 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">010</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">86.8</span><br><span class="muted">缺陷置信度</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../insulator_batch/items/010_report.json">JSON</a></td></tr>
+<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_02999_annotated.jpg" alt="frame_02999 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 4 · 关注 3 · 提示 25</span></td><td><span class="mono">frame_02999</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">81.2</span><br><span class="muted">风险分</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../batch/items/frame_02999_report.json">JSON</a></td></tr>
+<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_03999_annotated.jpg" alt="frame_03999 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 2 · 关注 3 · 提示 25</span></td><td><span class="mono">frame_03999</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">80.1</span><br><span class="muted">风险分</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../batch/items/frame_03999_report.json">JSON</a></td></tr>
+<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../batch/items/frame_03499_annotated.jpg" alt="frame_03499 标注图"></td><td><span class="track-badge b-a">轨道 A · 走廊外部隐患</span><br><span class="muted">严重 3 · 关注 7 · 提示 12</span></td><td><span class="mono">frame_03499</span><br><span class="muted">car 进入走廊或缓冲区</span></td><td><span class="score">77.0</span><br><span class="muted">风险分</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../batch/items/frame_03499_report.json">JSON</a></td></tr>
+<tr><td class="prio">P1</td><td class="thumb-cell"><img class="thumb" loading="lazy" src="../insulator_batch/items/000_annotated.jpg" alt="000 标注图"></td><td><span class="track-badge b-b">轨道 B · 绝缘子缺陷</span><br><span class="muted">缺陷候选 1 · 绝缘子串 1</span></td><td><span class="mono">000</span><br><span class="muted">检测到绝缘子缺陷候选</span></td><td><span class="score">72.6</span><br><span class="muted">缺陷置信度</span></td><td><span class="pending">待复核</span></td><td><a class="link" href="../insulator_batch/items/000_report.json">JSON</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <footer>优先级 P1 表示严重条目。队列按各轨道输出的 0–100 分数 / 置信度做统一展示排序，仅用于演示复核入口；两条轨道使用不同数据集与模型，分值不代表可比的现场风险，也不能作为验收依据。</footer>
+</div>
+</body>
+</html>

@@ -42,6 +42,6 @@
 
 ## 可复现性
 
-- 单测：`python3 -m unittest discover -s tests -v`（24 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总与 CPLID 切分）。
+- 单测：`python3 -m unittest discover -s tests -v`（28 项，不依赖权重；覆盖归一化/米制缓冲、阈值、HTML 转义、两条线的批处理汇总、CPLID 切分与统一复核单）。
 - 演示：见 README “快速开始”；本仓库报告在 `demo/sample_road_report.json`。
 - 底座指标来源：旧项目 `uav2/v31_metrics.json` 与 `uav2/onnx_latency_v31.json`（同一验证集、同口径评测）。
