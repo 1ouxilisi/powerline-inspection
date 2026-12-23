@@ -20,7 +20,7 @@ import numpy as np
 
 from .insulator import annotate_insulator_image, evaluate_defect_detections
 from .quality import assess_image_quality
-from .review_ledger import ReviewLedger, sanitize_image_name
+from .review_ledger import MAX_QUERY_LEN, VALID_STATUSES, ReviewLedger, sanitize_image_name
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_BATCH_UPLOAD_BYTES = 32 * 1024 * 1024
@@ -67,9 +67,10 @@ PAGE_HTML = """<!doctype html>
   table { width:100%; border-collapse:collapse; font-size:12px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #1a333c; vertical-align:middle; }
   th { color:var(--muted); font-weight:600; white-space:nowrap; }
-  select, .note { padding:4px 6px; border-radius:6px; border:1px solid var(--line);
+  select, .note, .filter-q { padding:4px 6px; border-radius:6px; border:1px solid var(--line);
     background:#0a171d; color:var(--text); font-size:12px; }
   .note { width:150px; }
+  .filter-q { width:200px; }
   button.small { padding:4px 10px; font-size:12px; }
   footer { color:var(--muted); font-size:11px; line-height:1.7; margin-top:16px; }
 </style>
@@ -117,9 +118,18 @@ PAGE_HTML = """<!doctype html>
       <div class="row">
         <button id="refresh-btn" class="small" type="button">刷新</button>
         <button id="export-btn" class="small" type="button">导出复核 JSON</button>
+        <button id="export-csv-btn" class="small" type="button">导出筛选 CSV</button>
         <button id="review-import-btn" class="small" type="button">导入复核 JSON</button>
         <input id="review-import-file" type="file" accept="application/json,.json" style="display:none">
       </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>状态 <select id="filter-status"><option value="">全部</option><option value="pending">待复核</option><option value="verified">已复核</option><option value="flagged">存疑</option></select></label>
+      <label>轨道 <select id="filter-track"><option value="">全部</option><option value="corridor">走廊 A</option><option value="insulator">绝缘子 B</option></select></label>
+      <input id="filter-q" class="filter-q" type="text" placeholder="搜索编号/图片/摘要/备注" maxlength="200">
+      <button id="filter-btn" class="small" type="button">筛选</button>
+      <button id="filter-reset" class="small" type="button">重置</button>
+      <span id="filter-summary" class="status"></span>
     </div>
     <div style="overflow:auto; margin-top:10px">
       <table>
@@ -128,10 +138,10 @@ PAGE_HTML = """<!doctype html>
       </table>
     </div>
     <p id="review-import-status" class="status" style="margin:8px 0 0"></p>
-    <p class="status" style="margin:8px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。可从统一复核单导出复核 JSON 后在此导入（POST /api/reviews/import），仅更新已存在的服务条目。无鉴权，仅本机演示。</p>
+    <p class="status" style="margin:8px 0 0">状态通过 POST /api/reviews/{id}/status 写回本地服务；默认仅内存保存，启动时加 --review-log 可落 JSON 文件。可从统一复核单导出复核 JSON 后在此导入（POST /api/reviews/import），仅更新已存在的服务条目。列表支持 status/track/q/limit/offset 筛选分页，CSV 导出（GET /api/reviews/export.csv）使用当前筛选条件。无鉴权，仅本机演示。</p>
   </div>
 
-  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews、POST /api/reviews/{id}/status、POST /api/reviews/import、GET /api/reviews/export · 健康检查：GET /health<!--CORRIDOR_LINK-->。<br>
+  <footer>接口：POST /api/inspect（图片二进制）· POST /api/inspect_batch（ZIP）· 复核台账：GET /api/reviews（status/track/q/limit/offset）、POST /api/reviews/{id}/status、POST /api/reviews/import、GET /api/reviews/export、GET /api/reviews/export.csv · 健康检查：GET /health<!--CORRIDOR_LINK-->。<br>
   边界：仅在 CPLID 公开数据集微调权重上做本地演示；缺陷部分含合成图像，验证集仅 170 张；服务未做鉴权/HTTPS/并发队列/多用户工单，不用于生产。</footer>
 </div>
 <script>
@@ -146,6 +156,13 @@ const reviewBody = document.getElementById('review-body');
 const queueSummary = document.getElementById('queue-summary');
 const refreshBtn = document.getElementById('refresh-btn');
 const exportBtn = document.getElementById('export-btn');
+const exportCsvBtn = document.getElementById('export-csv-btn');
+const filterStatus = document.getElementById('filter-status');
+const filterTrack = document.getElementById('filter-track');
+const filterQ = document.getElementById('filter-q');
+const filterBtn = document.getElementById('filter-btn');
+const filterReset = document.getElementById('filter-reset');
+const filterSummary = document.getElementById('filter-summary');
 const reviewImportBtn = document.getElementById('review-import-btn');
 const reviewImportFile = document.getElementById('review-import-file');
 const reviewImportStatus = document.getElementById('review-import-status');
@@ -205,17 +222,31 @@ function levelLabel(level) {
   if (level === 'info') return '提示';
   return '无';
 }
+function reviewQuery() {
+  const qs = new URLSearchParams();
+  if (filterStatus.value) qs.set('status', filterStatus.value);
+  if (filterTrack.value) qs.set('track', filterTrack.value);
+  const q = (filterQ.value || '').trim();
+  if (q) qs.set('q', q);
+  return qs.toString();
+}
 async function loadReviews() {
   try {
-    const res = await fetch('/api/reviews');
+    const qs = reviewQuery();
+    const res = await fetch('/api/reviews' + (qs ? '?' + qs : ''));
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
     const t = data.totals;
     queueSummary.textContent = '共 ' + t.items + ' 条 · 待复核 ' + t.pending + ' · 已复核 ' + t.verified + ' · 存疑 ' + t.flagged;
+    const sel = data.selection || {matched: data.items.length, returned: data.items.length, filters: {}};
+    const active = !!(sel.filters && (sel.filters.status || sel.filters.track || sel.filters.q));
+    filterSummary.textContent = active
+      ? ('筛选匹配 ' + sel.matched + ' 条，显示 ' + sel.returned + ' 条')
+      : ('显示 ' + sel.returned + ' / ' + t.items + ' 条');
     reviewBody.replaceChildren();
     if (!data.items.length) {
       const tr = document.createElement('tr');
-      const td = cell('暂无记录，上传图片完成检测后会登记到这里', 'status');
+      const td = cell(active ? '没有符合筛选条件的记录' : '暂无记录，上传图片完成检测后会登记到这里', 'status');
       td.colSpan = 8; tr.appendChild(td); reviewBody.appendChild(tr);
       return;
     }
@@ -267,6 +298,16 @@ async function loadReviews() {
   }
 }
 refreshBtn.addEventListener('click', loadReviews);
+filterBtn.addEventListener('click', loadReviews);
+filterReset.addEventListener('click', () => {
+  filterStatus.value = ''; filterTrack.value = ''; filterQ.value = '';
+  loadReviews();
+});
+filterQ.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') loadReviews(); });
+exportCsvBtn.addEventListener('click', () => {
+  const qs = reviewQuery();
+  window.location.href = '/api/reviews/export.csv' + (qs ? '?' + qs : '');
+});
 reviewImportBtn.addEventListener('click', () => reviewImportFile.click());
 reviewImportFile.addEventListener('change', async () => {
   const file = reviewImportFile.files && reviewImportFile.files[0];
@@ -599,6 +640,38 @@ def _query_float(query: dict[str, list[str]], key: str) -> float | None:
         raise ServiceError(400, "invalid_query", f"查询参数 {key} 需要数字")
 
 
+def _parse_review_query(query: dict[str, list[str]]) -> tuple[str | None, str | None, str | None, int | None, int]:
+    """解析 /api/reviews 与 export.csv 的筛选/分页查询参数。"""
+    status = (query.get("status", [""])[0] or "").strip() or None
+    if status is not None and status not in VALID_STATUSES:
+        raise ServiceError(400, "invalid_review_status", "status 参数必须为 pending / verified / flagged")
+    track = (query.get("track", [""])[0] or "").strip() or None
+    if track is not None and track not in ("insulator", "corridor"):
+        raise ServiceError(400, "invalid_query", "track 参数必须为 insulator / corridor")
+    q = (query.get("q", [""])[0] or "").strip() or None
+    if q is not None and len(q) > MAX_QUERY_LEN:
+        raise ServiceError(400, "invalid_query", f"q 最长 {MAX_QUERY_LEN} 字符")
+    limit_raw = (query.get("limit", [""])[0] or "").strip()
+    limit: int | None = None
+    if limit_raw:
+        try:
+            limit = int(limit_raw)
+        except ValueError:
+            raise ServiceError(400, "invalid_query", "limit 需要整数")
+        if not (1 <= limit <= 200):
+            raise ServiceError(400, "invalid_query", "limit 必须在 1..200 内")
+    offset_raw = (query.get("offset", [""])[0] or "").strip()
+    offset = 0
+    if offset_raw:
+        try:
+            offset = int(offset_raw)
+        except ValueError:
+            raise ServiceError(400, "invalid_query", "offset 需要整数")
+        if offset < 0:
+            raise ServiceError(400, "invalid_query", "offset 必须为非负整数")
+    return status, track, q, limit, offset
+
+
 def create_server(
     host: str,
     port: int,
@@ -641,7 +714,8 @@ def create_server(
             self._json(err.status, {"error": err.code, "message": err.message})
 
         def do_GET(self) -> None:  # noqa: N802
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
             if path == "/":
                 page = PAGE_HTML
                 link = (
@@ -664,6 +738,7 @@ def create_server(
                     "review_status": "POST /api/reviews/{id}/status",
                     "review_import": "POST /api/reviews/import",
                     "review_export": "GET /api/reviews/export",
+                    "review_export_csv": "GET /api/reviews/export.csv",
                     "health": "GET /health",
                 }
                 health: dict[str, Any] = {
@@ -684,10 +759,36 @@ def create_server(
                 health["endpoints"] = endpoints
                 self._json(200, health)
             elif path == "/api/reviews":
+                try:
+                    status, track, q, limit, offset = _parse_review_query(parse_qs(parsed.query))
+                    selection = service.ledger.select_items(
+                        status=status, track=track, q=q, limit=limit, offset=offset,
+                    )
+                except ServiceError as err:
+                    self._error(err)
+                    return
+                except ValueError as err:
+                    self._error(ServiceError(400, "invalid_query", str(err)))
+                    return
                 self._json(200, {
-                    "items": service.ledger.list_items(),
+                    "items": selection["items"],
                     "totals": service.ledger.totals(),
+                    "selection": {k: v for k, v in selection.items() if k != "items"},
                 })
+            elif path == "/api/reviews/export.csv":
+                try:
+                    status, track, q, _, _ = _parse_review_query(parse_qs(parsed.query))
+                    csv_text = service.ledger.export_csv(status=status, track=track, q=q)
+                except ServiceError as err:
+                    self._error(err)
+                    return
+                except ValueError as err:
+                    self._error(ServiceError(400, "invalid_query", str(err)))
+                    return
+                self._send(
+                    200, csv_text.encode("utf-8"), "text/csv; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="service_reviews.csv"'},
+                )
             elif path == "/api/reviews/export":
                 tracks = None
                 if corridor_service is not None:

@@ -2,9 +2,10 @@
 
 [![tests](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/powerline-inspection/actions/workflows/tests.yml)
 
-**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（JSON 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量与逐图 corridor_manifest.json，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示），导出的复核 JSON 可通过上传页“导入复核 JSON”或离线 apply_review_export.py 回写服务台账（按 track+id 匹配、未知/非法跳过、备注保留、幂等）；轨道 A 走廊代理评估（VisDrone val 548 张泄漏审计：300 训练重叠 / 100 旧验证 / 148 干净留出；clean_holdout PT mAP50 0.2682、事件 F1 0.503，ONNX 0.2726 / 0.505）；轨道 B ONNX 鲁棒性压力测试（9 种合成退化 × 170 张 CPLID val：最差缺陷图召回 46/50，正常图全程 0 误报；JPEG Q30 框 F1 0.951）；95 项单测通过）
+**启动日期：2026-12-23** · 状态：两条线均已跑通（轨道 A：走廊外部隐患单图/批处理/GSD/看板/多帧时序聚合；轨道 B：CPLID 绝缘子缺陷 YOLO11n 微调/评测/批量巡检看板/ONNX 主机 CPU 延迟基准；两轨结果可汇总为统一复核单并链接已知失败样例；单图/批处理前置图像质量提示；本地 HTTP 推理服务 + 上传页 + ZIP 批量接口 + 服务端复核台账（筛选/搜索/分页、JSON/CSV 导出，可选落盘）；双轨统一服务（绝缘子 + 走廊，含走廊 ZIP 批量与逐图 corridor_manifest.json，共享台账）；2×2 重叠切片融合实验；服务延迟/并发基准；轨道 A 可选 ONNX 推理路径（非等价、未加速）；统一复核单可在浏览器内导入本地服务导出的 service_review_ledger JSON（示例 5 条，仅浏览器内展示），导出的复核 JSON 可通过上传页“导入复核 JSON”或离线 apply_review_export.py 回写服务台账（按 track+id 匹配、未知/非法跳过、备注保留、幂等）；轨道 A 走廊代理评估（VisDrone val 548 张泄漏审计：300 训练重叠 / 100 旧验证 / 148 干净留出；clean_holdout PT mAP50 0.2682、事件 F1 0.503，ONNX 0.2726 / 0.505）；轨道 B ONNX 鲁棒性压力测试（9 种合成退化 × 170 张 CPLID val：最差缺陷图召回 46/50，正常图全程 0 误报；JPEG Q30 框 F1 0.951）；台账筛选/分页与 CSV 导出；100 项单测通过）
 
 - **轨道 A · 走廊外部隐患**：复用已有 YOLO11n / VisDrone 航拍检测能力，检测进入线路走廊或缓冲带的车辆、行人和非机动车，按目标类型、置信度和走廊邻近度给出 `critical / warn / info` 三级风险。这里的“走廊”是图像内归一化多边形；未提供 GSD 时风险分为像素代理，提供 GSD 时按调用方输入换算米制距离。
+- **复核台账筛选与 CSV 导出**：`GET /api/reviews` 支持 `status`、`track`、`q`（编号/图片/问题/摘要/备注子串）、`limit`（1–200）、`offset` 筛选分页，响应保留全局 `totals` 并新增 `selection`（`matched` / `returned` / `offset` / `limit` / `filters`）；`GET /api/reviews/export.csv` 按当前筛选导出带 UTF-8 BOM 的 CSV，对前导 `= + - @` 等做公式注入前缀转义。上传页新增状态/轨道/关键词筛选栏、“导出筛选 CSV”按钮与筛选计数。实测示例 5 条台账筛选 `track=corridor&q=目标` 匹配 3 条；`track=corridor&status=flagged` 导出 1 行。详见 `docs/API_SERVICE.md` 与 `docs/service_review_filter_screenshot.png`。
 - **复核状态回写闭环**：本地服务 `POST /api/reviews/import` 与离线 `apply_review_export.py` 可把统一复核单导出的 `review_state_*.json` 合并回服务台账；上传页新增“导入复核 JSON”按钮并显示匹配/变更/未知/无效数量。只更新已存在条目（track+id 匹配），未知/非法条目只计数跳过，状态/备注未变化时幂等且不更新时间戳；浏览器导出不含备注时保留服务端原备注。实测 3 条台账导入 2 条匹配 + 1 条未知：`导入完成：匹配 2 条（变更 2，未知 1，无效 0）`，备注保留、重复导入 changed=0；详见 `docs/API_SERVICE.md` 与 `docs/service_review_import_screenshot.png`。
 - **轨道 B 鲁棒性压力测试（实验评估）**：`evaluate_insulator_robustness.py` 在 CPLID val 170 张（50 缺陷图 + 120 正常图）上对同一张图施加 9 种确定性合成退化（亮度/对比度、σ=1/2 高斯模糊、JPEG Q30、0.5× 降采样再放大、σ=12 高斯噪声），固定 ONNX 运行点 640 / conf 0.35 逐张推理。clean 基线 48/50 缺陷图、0/120 正常图误报、49 预测 defect 框 = 48 TP + 1 FP + 2 FN（框 F1 0.970）；最差缺陷图召回为 σ=2 模糊 46/50（0.920），最差框 F1 为 JPEG Q30 0.951（48 TP + 3 FP + 2 FN），9 个条件正常图均 0 误报。结果写入 `docs/cplid_robustness.json`，在线页 `/powerline/robustness/`；仅是同一批验证图上的合成退化敏感度，不是现场泛化或鲁棒性训练。
 - **轨道 A 走廊代理评估（防泄漏）**：`evaluate_corridor.py` 在完整 VisDrone val 548 张上重算检测 mAP 与走廊事件指标，并按文件名把 548 张拆成 train_seen 300（旧训练子集，直接从验证集泄漏）、legacy_val 100（旧验证/模型选择）与 clean_holdout 148（唯一干净留出）。主口径 clean_holdout：PT mAP50 0.2682 / mAP50-95 0.1552，工作点 P/R/F1 0.583/0.436/0.499，走廊事件 P/R/F1 0.613/0.426/0.503；ONNX 0.2726/0.1585、事件 0.609/0.431/0.505。548 张全量 mAP50 0.3026（PT）/0.3047（ONNX）因 300 张训练重叠而偏高，只作泄漏对照；合成走廊与 160 px 缓冲区使 clean_holdout 每张图都有 GT 事件，图像级 148/148 不具区分度，详见 `docs/corridor_val_eval.json` 与在线报告 `/powerline/eval/`。
@@ -27,7 +28,7 @@
 - **多帧时序聚合**：`inspect_sequence.py` 把相邻帧同类事件按 IoU / 中心距贪心关联成 track，输出 `sequence_report.json` 与时间线看板（演示序列由同一张样例图平移裁剪，仅验证聚合/去重逻辑）
 - **统一复核单**：把轨道 A 与轨道 B 的批处理 JSON 汇总为同一 HTML 复核队列（按分数/置信度展示排序，显式标注不同数据源与人工复核要求）；页面可导入本地双轨服务导出的 `service_review_ledger` JSON（`service_review_export.example.json` 为真实导出示例：3 张走廊批量 + 2 张绝缘子单图，共 5 条，其中 2 已复核 / 1 存疑 / 2 待复核），按 `track:id` 去重后追加到队列，可继续筛选、标记和导出（导出项带 `origin: "service"`），导入条目只在当前浏览器内显示、不上传服务器也不写回服务台账
 - **图像质量前置检查**：单图与批处理在推理前计算分辨率、拉普拉斯清晰度与曝光统计，在逐图报告写 `image_quality`、批量看板标出质量提示；阈值是工程初值，仅提示人工优先查看，不拦截流程
-- **本地 HTTP 服务**：`serve_insulator.py` 加载轨道 B 权重，提供 `GET /` 上传页、`GET /health`、`POST /api/inspect`（单图）与 `POST /api/inspect_batch`（ZIP 内存解压逐张推理，上限 50 张 / 32 MB，可选返回标注图 ZIP）；`serve_inspection.py` 同时加载双轨权重，增加轨道 A 页面 `GET /corridor`、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲两种模式）与 `POST /api/corridor/inspect_batch`（原始 ZIP + 查询参数作默认值；ZIP 根目录 `corridor_manifest.json` 可按文件名逐图覆盖多边形/GSD/buffer/conf，兼容离线 `inspect_batch.py` 的 items 格式）；两条入口共用单进程复核台账（`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export`，可选 `--review-log` 原子写 JSON 文件）；标准库实现，无 Web 框架依赖；仅本地演示，无鉴权/HTTPS/队列/多用户工单
+- **本地 HTTP 服务**：`serve_insulator.py` 加载轨道 B 权重，提供 `GET /` 上传页、`GET /health`、`POST /api/inspect`（单图）与 `POST /api/inspect_batch`（ZIP 内存解压逐张推理，上限 50 张 / 32 MB，可选返回标注图 ZIP）；`serve_inspection.py` 同时加载双轨权重，增加轨道 A 页面 `GET /corridor`、`POST /api/corridor/inspect`（JSON + Base64，支持归一化代理与 GSD 米制缓冲两种模式）与 `POST /api/corridor/inspect_batch`（原始 ZIP + 查询参数作默认值；ZIP 根目录 `corridor_manifest.json` 可按文件名逐图覆盖多边形/GSD/buffer/conf，兼容离线 `inspect_batch.py` 的 items 格式）；两条入口共用单进程复核台账（`GET /api/reviews` 支持 `status`/`track`/`q`/`limit`/`offset` 筛选分页、`POST /api/reviews/{id}/status`、`GET /api/reviews/export`、`GET /api/reviews/export.csv`，可选 `--review-log` 原子写 JSON 文件）；标准库实现，无 Web 框架依赖；仅本地演示，无鉴权/HTTPS/队列/多用户工单
 - 附带真实样例的端到端演示与单元测试
 
 ## 快速开始
@@ -46,7 +47,7 @@ python3 inspect_image.py \
   --imgsz 960
 ```
 
-GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 95 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 与 `docs/corridor_val_eval.json`、`docs/cplid_robustness.json` 的汇总数字、7 个看板的 60 处本地链接、复核单台账导入/评估入口和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
+GitHub Actions（`.github/workflows/tests.yml`）在每次 push / PR 时用 Python 3.10 与 3.12 各跑一遍同一套 100 项单测，并运行 `scripts/check_demo_artifacts.py` 校验五个演示 JSON 与 `docs/corridor_val_eval.json`、`docs/cplid_robustness.json` 的汇总数字、7 个看板的 60 处本地链接、复核单台账导入/评估入口和 1 页一页纸；CI 只安装 `numpy` 与 `opencv-python-headless`，不下载模型权重。
 
 ### 一键重建演示产物
 
@@ -128,7 +129,7 @@ python3 inspect_insulator_batch.py \
 | critical / warn / info | 4 / 3 / 25 |
 | 最高分事件 | `car` 0.9023，位于走廊内，风险分 81.2（critical），距边界 0.0 m |
 | 输出 | `demo/sample_road_annotated.jpg`、`demo/sample_road_report.json` |
-| 单测 | 95/95 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 15 + 复核台账 8 + 轨道 A 服务 13 + 服务基准 3 + ONNX 辅助 4 + 走廊评估 5 + 轨道 B 鲁棒性 4） |
+| 单测 | 100/100 通过（规则 10 + 场景批处理 3 + 绝缘子规则 5 + CPLID 切分 2 + 绝缘子批处理 4 + 统一复核单 4 + 多帧时序 4 + 图像质量 6 + 集成融合 5 + HTTP 服务 18 + 复核台账 10 + 轨道 A 服务 13 + 服务基准 3 + ONNX 辅助 4 + 走廊评估 5 + 轨道 B 鲁棒性 4） |
 
 说明：32 个事件是“所有进入走廊或缓冲区且高于阈值的目标”，不代表 32 起告警事故；分值用于排序复核，不替代人工判读。GSD 与 8 m 缓冲区是演示假设值，不是相机/飞行高度实测标定。
 
@@ -357,7 +358,7 @@ curl -s -X POST -H 'Content-Type: application/json' \
 
 **延迟/并发基准**：`benchmark_service.py` 对运行中的双轨服务各预热 1 次后，按 1/2/4 并发各发 8 个单图请求（走廊 `sample_road.jpg` 479 KB、绝缘子 `018.jpg` 196 KB，4 vCPU 主机 CPU，客户端与服务同机），全部 HTTP 200、0 错误：走廊 p50/p95 为 201.8/259.0 → 302.7/394.4 → 454.5/598.5 ms、rps 4.63 → 6.36 → 7.54；绝缘子 p50/p95 为 80.0/128.6 → 131.2/237.2 → 215.1/386.4 ms、rps 10.90 → 12.95 → 13.57。服务用线程锁串行调用预测器，HTTP/编解码在锁外，因此并发只带来有限吞吐提升和明显排队延迟；每档 8 个请求、单次运行且两次实测有波动（5 请求/档时走廊 c=1 p50 150.2 ms），只作量级参考，不是 SLA 或边缘设备数据。结果见 `docs/service_bench.json`。
 
-该服务仅作本地演示与接口验证，不做鉴权、HTTPS、限流、并发队列或多用户工单，不是生产部署；单测用假预测器覆盖 HTTP 服务 15 项、复核台账 8 项、轨道 A 服务 13 项、服务基准 3 项、ONNX 辅助 4 项与轨道 B 鲁棒性 4 项，不依赖权重。
+该服务仅作本地演示与接口验证，不做鉴权、HTTPS、限流、并发队列或多用户工单，不是生产部署；单测用假预测器覆盖 HTTP 服务 18 项、复核台账 10 项、轨道 A 服务 13 项、服务基准 3 项、ONNX 辅助 4 项与轨道 B 鲁棒性 4 项，不依赖权重。
 
 ### 复核状态回写（`POST /api/reviews/import` + `apply_review_export.py`）
 
@@ -469,7 +470,7 @@ powerline-inspection/
 ├── scripts/
 │   ├── rebuild_demos.sh          # 一键重建演示产物与评估/鲁棒性页（需本地权重）
 │   └── check_demo_artifacts.py   # 校验演示 JSON / 本地链接 / 一页纸（CI 运行）
-├── tests/                        # 95 项单测（无需加载权重）
+├── tests/                        # 100 项单测（无需加载权重）
 └── docs/
     ├── MODEL_CARD.md             # 轨道 A 适用范围、指标与失败模式
     ├── CPLID_FINETUNE.md         # 轨道 B 数据、训练配置、指标与限制
@@ -480,6 +481,7 @@ powerline-inspection/
     ├── cplid_onnx_val_batch.json # 轨道 B ONNX 170 张批量运行点核对
     ├── cplid_robustness.json     # 轨道 B 9 种合成退化 × 170 张鲁棒性压力测试
     ├── service_review_import_screenshot.png # 上传页导入复核 JSON 回写台账实测截图
+    ├── service_review_filter_screenshot.png # 上传页台账筛选与 CSV 导出入口实测截图
     ├── cplid_onnx_bench.json     # 轨道 B ONNX 主机 CPU 延迟基准
     ├── cplid_onnx_export.json    # 轨道 B ONNX 导出元信息
     ├── service_bench.json        # 双轨服务 1/2/4 并发延迟与吞吐实测（4 vCPU 主机 CPU）

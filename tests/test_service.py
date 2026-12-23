@@ -1,10 +1,12 @@
 """本地 HTTP 推理服务单测（使用假预测器，不加载权重）。"""
 import base64
+import csv
 import io
 import json
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -240,6 +242,8 @@ class TestServiceHTTP(unittest.TestCase):
         self.assertEqual(data["review_items"], 0)
         self.assertIn("reviews", data["endpoints"])
         self.assertIn("review_import", data["endpoints"])
+        self.assertIn("review_export_csv", data["endpoints"])
+        self.assertIn("导出筛选 CSV", page)
         self.assertNotIn("http://", page.replace("http://127.0.0.1", ""))
 
     def test_inspect_http_and_errors(self):
@@ -467,6 +471,111 @@ class TestServiceHTTP(unittest.TestCase):
                 )
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
                     urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, status)
+                self.assertEqual(json.loads(ctx.exception.read())["error"], code)
+
+    def _seed_reviews_for_query(self):
+        for name in ("road_a.jpg", "018.jpg", "road_b.jpg"):
+            req = urllib.request.Request(
+                self.url("/api/inspect?conf=0.35&name=" + urllib.parse.quote(name)),
+                data=checkerboard_jpeg(), method="POST",
+                headers={"Content-Type": "image/jpeg"},
+            )
+            urllib.request.urlopen(req, timeout=10).read()
+        with self.post_status("svc-0001", {"status": "verified", "note": "人工确认缺陷"}) as r:
+            r.read()
+        with self.post_status("svc-0002", {"status": "flagged", "note": "复查"}) as r:
+            r.read()
+
+    def test_reviews_filter_search_pagination_http(self):
+        self._seed_reviews_for_query()
+        with urllib.request.urlopen(self.url("/"), timeout=5) as r:
+            page = r.read().decode("utf-8")
+        for needle in (
+            'id="filter-status"', 'id="filter-track"', 'id="filter-q"',
+            'id="filter-btn"', 'id="filter-reset"', 'id="export-csv-btn"',
+            "/api/reviews/export.csv",
+        ):
+            self.assertIn(needle, page)
+
+        with urllib.request.urlopen(self.url("/api/reviews?status=verified"), timeout=5) as r:
+            data = json.loads(r.read())
+        self.assertEqual([x["review_id"] for x in data["items"]], ["svc-0001"])
+        self.assertEqual(data["selection"]["matched"], 1)
+        self.assertEqual(data["selection"]["filters"], {"status": "verified", "track": None, "q": ""})
+        self.assertEqual(data["totals"]["items"], 3)
+        self.assertEqual(data["totals"]["verified"], 1)
+
+        with urllib.request.urlopen(self.url("/api/reviews?track=insulator&q=" + urllib.parse.quote("复查")), timeout=5) as r:
+            data = json.loads(r.read())
+        self.assertEqual([x["review_id"] for x in data["items"]], ["svc-0002"])
+        self.assertEqual(data["selection"]["matched"], 1)
+
+        with urllib.request.urlopen(self.url("/api/reviews?q=018"), timeout=5) as r:
+            data = json.loads(r.read())
+        self.assertEqual([x["review_id"] for x in data["items"]], ["svc-0002"])
+
+        with urllib.request.urlopen(self.url("/api/reviews?limit=2&offset=1"), timeout=5) as r:
+            data = json.loads(r.read())
+        self.assertEqual([x["review_id"] for x in data["items"]], ["svc-0002", "svc-0001"])
+        self.assertEqual((data["selection"]["matched"], data["selection"]["returned"]), (3, 2))
+        self.assertEqual((data["selection"]["limit"], data["selection"]["offset"]), (2, 1))
+
+        with urllib.request.urlopen(self.url("/api/reviews?status=flagged&track=corridor"), timeout=5) as r:
+            data = json.loads(r.read())
+        self.assertEqual(data["items"], [])
+        self.assertEqual(data["selection"]["matched"], 0)
+        self.assertEqual(data["totals"]["items"], 3)
+
+    def test_reviews_export_csv_http(self):
+        self._seed_reviews_for_query()
+        with self.post_status("svc-0001", {"status": "verified", "note": "=2+3"}) as r:
+            r.read()
+        with urllib.request.urlopen(self.url("/api/reviews/export.csv?status=verified"), timeout=5) as r:
+            self.assertEqual(r.status, 200)
+            self.assertTrue(r.headers.get("Content-Type", "").startswith("text/csv"))
+            self.assertIn("service_reviews.csv", r.headers.get("Content-Disposition", ""))
+            raw = r.read()
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+        rows = list(csv.reader(io.StringIO(raw.decode("utf-8").lstrip("\ufeff"))))
+        self.assertEqual(rows[0][0], "review_id")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1][0], "svc-0001")
+        self.assertEqual(rows[1][2], "verified")
+        self.assertEqual(rows[1][3], "'=2+3")
+
+        with urllib.request.urlopen(
+            self.url("/api/reviews/export.csv?track=insulator&q=" + urllib.parse.quote("复查")),
+            timeout=5,
+        ) as r:
+            raw2 = r.read()
+        rows2 = list(csv.reader(io.StringIO(raw2.decode("utf-8").lstrip("\ufeff"))))
+        self.assertEqual(len(rows2), 2)
+        self.assertEqual(rows2[1][0], "svc-0002")
+        self.assertEqual(rows2[1][3], "复查")
+        # 未筛选导出应包含全部 3 条
+        with urllib.request.urlopen(self.url("/api/reviews/export.csv"), timeout=5) as r:
+            rows3 = list(csv.reader(io.StringIO(r.read().decode("utf-8").lstrip("\ufeff"))))
+        self.assertEqual(len(rows3), 4)
+
+    def test_reviews_query_validation_http(self):
+        self._seed_reviews_for_query()
+        cases = [
+            ("/api/reviews?status=done", 400, "invalid_review_status"),
+            ("/api/reviews?track=unknown", 400, "invalid_query"),
+            ("/api/reviews?limit=0", 400, "invalid_query"),
+            ("/api/reviews?limit=201", 400, "invalid_query"),
+            ("/api/reviews?limit=abc", 400, "invalid_query"),
+            ("/api/reviews?offset=-1", 400, "invalid_query"),
+            ("/api/reviews?offset=abc", 400, "invalid_query"),
+            ("/api/reviews?q=" + "x" * 201, 400, "invalid_query"),
+            ("/api/reviews/export.csv?status=done", 400, "invalid_review_status"),
+            ("/api/reviews/export.csv?track=unknown", 400, "invalid_query"),
+        ]
+        for path, status, code in cases:
+            with self.subTest(path=path[:60]):
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(self.url(path), timeout=5)
                 self.assertEqual(ctx.exception.code, status)
                 self.assertEqual(json.loads(ctx.exception.read())["error"], code)
 

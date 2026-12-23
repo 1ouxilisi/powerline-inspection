@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import copy
+import csv
+import io
 import json
 import os
 import tempfile
@@ -16,8 +18,17 @@ from pathlib import Path
 from typing import Any
 
 VALID_STATUSES = ("pending", "verified", "flagged")
+VALID_TRACKS = ("insulator", "corridor")
 MAX_NOTE_LEN = 200
 MAX_IMAGE_NAME_LEN = 80
+MAX_QUERY_LEN = 200
+MAX_REVIEW_LIMIT = 200
+CSV_COLUMNS = (
+    "review_id", "track", "review_status", "review_note", "image", "level",
+    "issue", "score", "metric_label", "detail", "event_count", "defect_count",
+    "critical_count", "warn_count", "info_count", "weights",
+    "inspected_at", "updated_at",
+)
 
 SCOPE_NOTE = (
     "本台账仅记录本机本地 HTTP 服务的推理结果与人工复核状态，用于演示"
@@ -73,6 +84,84 @@ def compute_totals(items: list[dict[str, Any]]) -> dict[str, int]:
         "critical": sum(1 for x in items if int(x.get("critical_count", 0) or 0) > 0),
     }
 
+
+
+
+def select_review_items(
+    items: list[dict[str, Any]],
+    *,
+    status: str | None = None,
+    track: str | None = None,
+    q: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """按状态/轨道/关键词筛选台账条目并按最新优先分页（不修改入参）。
+
+    status 为空表示全部；track 为空表示全部；q 在编号、图片、问题、摘要、备注中
+    做小写子串匹配。limit=None 表示不截断（CSV 导出用），否则为 1..200。
+    """
+    if status is not None:
+        validate_status(status)
+    if track is not None and track not in VALID_TRACKS:
+        raise ValueError(f"track 必须是 {' / '.join(VALID_TRACKS)}")
+    q_norm = (q or "").strip().lower()
+    if len(q_norm) > MAX_QUERY_LEN:
+        raise ValueError(f"q 最长 {MAX_QUERY_LEN} 字符")
+    if isinstance(limit, bool) or (limit is not None and (
+        not isinstance(limit, int) or not (1 <= limit <= MAX_REVIEW_LIMIT)
+    )):
+        raise ValueError(f"limit 必须是 1..{MAX_REVIEW_LIMIT} 的整数")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+
+    matched: list[dict[str, Any]] = []
+    for item in reversed(items):
+        if status is not None and item.get("review_status") != status:
+            continue
+        if track is not None and item.get("track", "insulator") != track:
+            continue
+        if q_norm:
+            haystack = " ".join(
+                str(item.get(key, "") or "")
+                for key in (
+                    "review_id", "id", "track", "image", "issue", "detail",
+                    "review_note", "review_status",
+                )
+            ).lower()
+            if q_norm not in haystack:
+                continue
+        matched.append(dict(item))
+    page = matched[offset:] if limit is None else matched[offset:offset + limit]
+    return {
+        "items": page,
+        "matched": len(matched),
+        "returned": len(page),
+        "offset": offset,
+        "limit": limit,
+        "filters": {"status": status, "track": track, "q": q_norm},
+    }
+
+
+def _csv_safe(value: Any) -> str:
+    """转成 CSV 文本并阻止 Excel 公式注入（前导 = + - @ 及制表/回车加单引号）。"""
+    if value is None:
+        return ""
+    text = str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def export_reviews_csv(items: list[dict[str, Any]]) -> str:
+    """把台账条目序列化为带 UTF-8 BOM 的 CSV 文本（UTF-8 BOM 便于 Excel 识别中文）。"""
+    out = io.StringIO()
+    out.write("\ufeff")
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(CSV_COLUMNS)
+    for item in items:
+        writer.writerow([_csv_safe(item.get(col, "")) for col in CSV_COLUMNS])
+    return out.getvalue()
 
 def apply_review_entries(
     items: list[dict[str, Any]],
@@ -364,6 +453,29 @@ class ReviewLedger:
         with self._lock:
             items = list(self._items)
         return compute_totals(items)
+
+    def select_items(
+        self,
+        *,
+        status: str | None = None,
+        track: str | None = None,
+        q: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        with self._lock:
+            items = list(self._items)
+        return select_review_items(items, status=status, track=track, q=q, limit=limit, offset=offset)
+
+    def export_csv(
+        self,
+        *,
+        status: str | None = None,
+        track: str | None = None,
+        q: str | None = None,
+    ) -> str:
+        selection = self.select_items(status=status, track=track, q=q)
+        return export_reviews_csv(selection["items"])
 
     def apply_review_state(self, payload: Any) -> dict[str, Any]:
         """把统一复核单导出的复核 JSON 应用到当前台账；返回导入汇总与最新 totals。"""

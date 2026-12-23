@@ -1,13 +1,18 @@
 """复核台账单测：记录、状态更新、导出、文件持久化与校验。"""
+import csv
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from powerline_inspect.review_ledger import (
+    CSV_COLUMNS,
     ReviewLedger,
+    export_reviews_csv,
     merge_review_state_into_export,
     sanitize_image_name,
+    select_review_items,
 )
 
 
@@ -180,6 +185,96 @@ class TestReviewLedger(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ledger.apply_review_state([])
             self.assertEqual(ledger.apply_review_state({"items": []})["applied"], 0)
+
+    def test_select_review_items_filters_search_and_pagination(self):
+        items = [
+            {"review_id": "svc-0001", "track": "corridor", "review_status": "pending",
+             "image": "road_a.jpg", "issue": "目标进入走廊或缓冲区", "detail": "目标 2", "review_note": ""},
+            {"review_id": "svc-0002", "track": "insulator", "review_status": "verified",
+             "image": "018.jpg", "issue": "检测到绝缘子缺陷候选", "detail": "缺陷候选 2", "review_note": "已核对"},
+            {"review_id": "svc-0003", "track": "corridor", "review_status": "flagged",
+             "image": "road_b.jpg", "issue": "走廊内未检出目标", "detail": "目标 0", "review_note": "复查"},
+        ]
+        all_out = select_review_items(items)
+        self.assertEqual([x["review_id"] for x in all_out["items"]], ["svc-0003", "svc-0002", "svc-0001"])
+        self.assertEqual((all_out["matched"], all_out["returned"]), (3, 3))
+        self.assertIsNone(all_out["limit"])
+        self.assertEqual(
+            [x["review_id"] for x in select_review_items(items, status="verified")["items"]],
+            ["svc-0002"],
+        )
+        self.assertEqual(
+            [x["review_id"] for x in select_review_items(items, track="corridor")["items"]],
+            ["svc-0003", "svc-0001"],
+        )
+        self.assertEqual(
+            [x["review_id"] for x in select_review_items(items, q=" 绝缘子 ")["items"]],
+            ["svc-0002"],
+        )
+        self.assertEqual(
+            [x["review_id"] for x in select_review_items(items, q="ROAD")["items"]],
+            ["svc-0003", "svc-0001"],
+        )
+        self.assertEqual(
+            [x["review_id"] for x in select_review_items(items, q="复查")["items"]],
+            ["svc-0003"],
+        )
+        self.assertEqual(
+            [x["review_id"] for x in select_review_items(items, track="corridor", status="pending")["items"]],
+            ["svc-0001"],
+        )
+        page = select_review_items(items, limit=1)
+        self.assertEqual([x["review_id"] for x in page["items"]], ["svc-0003"])
+        self.assertEqual((page["matched"], page["returned"], page["limit"]), (3, 1, 1))
+        page2 = select_review_items(items, limit=1, offset=1)
+        self.assertEqual([x["review_id"] for x in page2["items"]], ["svc-0002"])
+        empty = select_review_items(items, limit=2, offset=9)
+        self.assertEqual((empty["items"], empty["matched"], empty["returned"]), ([], 3, 0))
+        # 不修改入参
+        self.assertEqual(items[0]["review_status"], "pending")
+        for kwargs in (
+            {"status": "done"}, {"track": "unknown"}, {"limit": 0},
+            {"limit": 201}, {"limit": True}, {"offset": -1}, {"q": "x" * 201},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    select_review_items(items, **kwargs)
+
+    def test_export_reviews_csv_columns_bom_and_formula_guard(self):
+        items = [
+            {"review_id": "svc-0001", "track": "insulator", "review_status": "pending",
+             "review_note": "=cmd|' /C calc'!A0", "image": "018.jpg", "level": "critical",
+             "issue": "检测到缺陷", "score": 82.0, "metric_label": "缺陷置信度",
+             "detail": "缺陷候选 2, 严重 1", "defect_count": 2, "critical_count": 1,
+             "weights": "fake.onnx", "inspected_at": "t1", "updated_at": "t2"},
+            {"review_id": "svc-0002", "track": "corridor", "review_status": "flagged",
+             "review_note": "第一行\n第二行", "image": "road.jpg", "level": "warn",
+             "issue": "目标进入走廊", "score": 55.5, "metric_label": "风险分",
+             "detail": "目标 1", "event_count": 1, "critical_count": 0,
+             "weights": "fake_cor.pt", "inspected_at": "t3", "updated_at": "t4"},
+        ]
+        text = export_reviews_csv(items)
+        self.assertTrue(text.startswith("\ufeff"))
+        rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+        self.assertEqual(tuple(rows[0]), CSV_COLUMNS)
+        self.assertEqual(len(rows), 3)
+        first = dict(zip(CSV_COLUMNS, rows[1]))
+        second = dict(zip(CSV_COLUMNS, rows[2]))
+        self.assertEqual(first["review_note"], "'=cmd|' /C calc'!A0")
+        self.assertEqual(first["issue"], "检测到缺陷")
+        self.assertEqual(first["defect_count"], "2")
+        self.assertEqual(first["event_count"], "")
+        self.assertEqual(second["review_note"], "第一行\n第二行")
+        self.assertEqual(second["event_count"], "1")
+        self.assertEqual(second["defect_count"], "")
+        ledger = ReviewLedger()
+        ledger.record(sample_result(), image_name="018.jpg")
+        ledger.record(sample_result(defects=0, critical=0, conf=None), image_name="0071.jpg")
+        ledger.update("svc-0002", status="flagged", note="复查")
+        filtered = ledger.export_csv(status="flagged")
+        rows2 = list(csv.reader(io.StringIO(filtered.lstrip("\ufeff"))))
+        self.assertEqual(len(rows2), 2)
+        self.assertEqual(rows2[1][0], "svc-0002")
 
     def test_merge_review_state_into_export(self):
         ledger = ReviewLedger()

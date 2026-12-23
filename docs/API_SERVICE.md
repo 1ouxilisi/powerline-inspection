@@ -17,7 +17,7 @@ python3 serve_insulator.py \
 
 `--review-log` 可选：传入 JSON 文件路径时每次登记/更新复核状态都会原子写盘（临时文件 + `os.replace`），重启后自动恢复；不传则仅保存在进程内存，重启清空。`--max-review-items` 默认 100，超出后丢弃最旧条目。
 
-浏览器打开 `http://127.0.0.1:8000/` 即为上传页：选图 → 设 `conf` → 点击“开始检测” → 显示模型标注图、缺陷/绝缘子计数、质量状态与 JSON 摘要；下方还有“批量检测（ZIP）”面板（一次上传压缩包，逐张推理并登记台账）与服务端复核台账（可修改待复核 / 已复核 / 存疑状态、填写可选备注 ≤200 字符并导出复核 JSON）。页面无外链资源。
+浏览器打开 `http://127.0.0.1:8000/` 即为上传页：选图 → 设 `conf` → 点击“开始检测” → 显示模型标注图、缺陷/绝缘子计数、质量状态与 JSON 摘要；下方还有“批量检测（ZIP）”面板（一次上传压缩包，逐张推理并登记台账）与服务端复核台账（可修改待复核 / 已复核 / 存疑状态、填写可选备注 ≤200 字符，支持状态/轨道/关键词筛选、分页与 JSON/CSV 导出）。页面无外链资源。
 
 ![本地上传页截图](service_screenshot.png)
 
@@ -31,7 +31,7 @@ python3 serve_insulator.py \
 
 ## 双轨统一入口（`serve_inspection.py`）
 
-`serve_inspection.py` 同时加载两条轨道权重，共用一个复核台账与台账文件：绝缘子接口/上传页与上面一致（`/`、`/api/inspect`、`/api/inspect_batch`），新增轨道 A 页面 `GET /corridor` 与 `POST /api/corridor/inspect`；`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export` 覆盖两条轨道（条目 `track` 为 `corridor` 或 `insulator`）。
+`serve_inspection.py` 同时加载两条轨道权重，共用一个复核台账与台账文件：绝缘子接口/上传页与上面一致（`/`、`/api/inspect`、`/api/inspect_batch`），新增轨道 A 页面 `GET /corridor` 与 `POST /api/corridor/inspect`；`GET /api/reviews`、`POST /api/reviews/{id}/status`、`GET /api/reviews/export`、`GET /api/reviews/export.csv` 覆盖两条轨道（条目 `track` 为 `corridor` 或 `insulator`）。
 
 ```bash
 python3 serve_inspection.py \
@@ -115,9 +115,10 @@ curl -s -X POST -H 'Content-Type: application/zip' --data-binary @corridor_frame
 | `GET` | `/health` | 健康检查：`status`、`weights`、`max_upload_bytes`、`max_batch_upload_bytes`、`max_batch_images`、`review_items`、`endpoints` |
 | `POST` | `/api/inspect`（别名 `/inspect`） | 请求体为图片二进制（`image/*` 或 `application/octet-stream`）；可选查询参数 `conf`、`critical_conf`、`name`（仅作展示文件名，取 basename 并截断到 80 字符） |
 | `POST` | `/api/inspect_batch`（别名 `/inspect_batch`） | 请求体为 ZIP 压缩包（`application/zip`、`application/x-zip-compressed` 或 `application/octet-stream`）；可选查询参数 `conf`、`critical_conf`、`include_annotated=1`；在内存中解压并逐张推理，单张失败不中断整批 |
-| `GET` | `/api/reviews` | 复核台账列表（最新在前）与 `totals` |
+| `GET` | `/api/reviews` | 复核台账列表（最新在前）与 `totals`；支持 `status` / `track` / `q` / `limit` / `offset` 筛选分页，响应增加 `selection` |
 | `POST` | `/api/reviews/{id}/status` | 更新复核状态：JSON 请求体 `{"status": "verified", "note": "可选备注"}`；`status` 仅允许 `pending` / `verified` / `flagged`，请求体上限 8192 字节 |
 | `GET` | `/api/reviews/export` | 导出复核台账 JSON（`Content-Disposition: attachment`），字段兼容统一复核单 `review_queue` 条目 |
+| `GET` | `/api/reviews/export.csv` | 按 `status` / `track` / `q` 筛选导出 CSV（UTF-8 BOM、`text/csv; charset=utf-8`、`Content-Disposition: attachment; filename="service_reviews.csv"`） |
 
 ```bash
 curl -s http://127.0.0.1:8000/health
@@ -239,6 +240,23 @@ ZIP 批量实测：用含 `018.jpg`、`036.jpg`、`0071.jpg`、`broken.jpg`（�
 
 仓库内 `demo/sortie_report/service_review_export.example.json`（站点 `powerline/service_review_export.example.json`）是真实导出示例：双轨服务 PT 权重下，`POST /api/corridor/inspect_batch` 上传 3 张走廊样例（默认多边形、GSD 5.0、buffer 8.0）得到 85 事件（`svc-0001/0002/0003`），`POST /api/inspect?conf=0.35` 上传 `018.jpg`（2 defect，critical 0.8596 → `svc-0004`）与 `0071.jpg`（0 defect → `svc-0005`）；随后把 `svc-0001` / `svc-0004` 标为 `verified`、`svc-0002` 标为 `flagged` 并写备注后导出。导出汇总：`items 5 / pending 2 / verified 2 / flagged 1 / corridor_items 3 / insulator_items 2 / with_defect 1 / normal 1 / corridor_with_target 3 / critical 4`。Playwright 本地实测该示例：初始 6 行 → 导入后 11 行（5 行 `data-origin="service"`，状态依次为 `svc-0005 pending`、`svc-0004 verified`、`svc-0003 pending`、`svc-0002 flagged`、`svc-0001 verified`），进度 `已复核 2 / 11 · 存疑 1`；轨道 A 筛选可见 6 行；把 `svc-0005` 改为存疑后进度 `已复核 2 / 11 · 存疑 2`；导出 11 项含 5 条 `origin=service` 且保留 `svc-0005` 的最新状态；重复导入 0 新增 / 跳过 5；非法文件报错且行数保持 11。该示例只验证“服务台账导出 → 在线复核页导入/筛选/标记/再导出”链路，不代表真实工单或现场验收。
 
+## 复核台账筛选、分页与 CSV 导出
+
+`GET /api/reviews` 在不带查询参数时保持原有行为（全部条目、最新在前、全局 `totals`）。可选查询参数：
+
+- `status`：`pending` / `verified` / `flagged`，其他值返回 400 `invalid_review_status`。
+- `track`：`corridor` / `insulator`，非法值返回 400 `invalid_query`。
+- `q`：最长 200 字符，小写子串匹配 `review_id` / `id` / `track` / `image` / `issue` / `detail` / `review_note` / `review_status`。
+- `limit`：1–200 的整数；`offset`：非负整数（默认 0）。非法或越界返回 400 `invalid_query`。
+
+响应保留全局 `totals`，并新增：`selection = {"matched", "returned", "offset", "limit", "filters": {"status", "track", "q"}}`；`matched` 为筛选后总数，`returned` 为当前页条数，`items` 为分页后的条目。
+
+`GET /api/reviews/export.csv` 接受同样的 `status` / `track` / `q` 过滤条件（忽略 `limit` / `offset`，导出所有匹配行），响应为带 UTF-8 BOM 的 CSV，列为 `review_id, track, review_status, review_note, image, level, issue, score, metric_label, detail, event_count, defect_count, critical_count, warn_count, info_count, weights, inspected_at, updated_at`。单元格以 `= + - @`、制表符或回车开头时前置单引号，防止表格软件公式注入；含逗号/换行/引号的值按 CSV 标准加引号。接口同样校验 `status`/`track`/`q`，错误码同上。
+
+上传页复核台账面板新增筛选栏（状态下拉、轨道下拉、关键词输入、筛选/重置）、“导出筛选 CSV”按钮和 `#filter-summary` 计数（如 `筛选匹配 3 条，显示 3 条`）；修改状态或导入回写后刷新列表时保留当前筛选条件。实测（真实双轨服务，预加载示例 5 条台账）：`GET /api/reviews?track=corridor&q=目标` 返回 `svc-0001/0002/0003`，`selection.matched = 3 / returned = 3`，全局 `totals = items 5 / pending 2 / verified 2 / flagged 1`；`GET /api/reviews/export.csv?track=corridor&status=flagged` 返回 2 行（表头 + `svc-0002`），含 BOM 与 `Content-Disposition: attachment; filename="service_reviews.csv"`；Playwright 截图见 `docs/service_review_filter_screenshot.png`。
+
+**边界**：筛选在单进程内存/单文件台账上做线性扫描，适合最多 100 条本地演示记录，不是数据库查询、全文检索或分页游标；CSV 只是台账字段导出，不包含标注图，也不是审计导出或正式报表。
+
 ## 复核 JSON 回写服务台账（`POST /api/reviews/import` + `apply_review_export.py`）
 
 统一复核单导出的 `review_state_*.json`（`{"items":[{"track":"insulator","id":"svc-0001","status":"verified"}]}`）可回写本地服务台账，形成“服务台账 → 在线复核页 → 回写服务台账”的闭环：
@@ -274,7 +292,7 @@ python3 build_insulator_robustness_report.py --report docs/cplid_robustness.json
 
 ## 单测与边界
 
-`tests/test_service.py` 用假预测器覆盖 15 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 9 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、复核导入 HTTP 流程与错误路径、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 8 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗、复核 JSON 导入合并/幂等/备注保留与离线导出合并；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 13 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、逐图 `corridor_manifest.json`（`items` 离线兼容格式、`defaults + images` 格式、优先级、缺多边形与非法单图失败、结构校验/重复/超 64 KB、HTTP manifest-only 上传）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 95 项单测可在无权重环境运行。
+`tests/test_service.py` 用假预测器覆盖 18 项测试（单图服务 3 项、ZIP 批量 3 项、HTTP 12 项：健康检查与页面、单图与错误码、404、复核台账 HTTP 流程、复核状态错误路径、复核导入 HTTP 流程与错误路径、筛选/搜索/分页与页面控件、CSV 导出、筛选参数校验、批量 HTTP 流程、批量错误路径）；`tests/test_review_ledger.py` 10 项覆盖编号/裁剪/字段、状态与备注校验、导出 schema 与汇总、文件持久化恢复与续号、损坏日志拒绝、文件名清洗、复核 JSON 导入合并/幂等/备注保留与离线导出合并、台账筛选分页顺序、CSV BOM/列与公式注入转义；`tests/test_onnx_model.py` 4 项覆盖 ONNX 路径的 letterbox/预处理、YOLO11 输出解码与分类别 NMS、坐标反映射与错误形状（纯 numpy/cv2，不需要 onnxruntime）；`tests/test_service_bench.py` 3 项覆盖最近秩百分位/汇总、走廊请求体构造与本地假 HTTP 服务的成功/错误统计（不加载权重）；`tests/test_corridor_service.py` 13 项覆盖轨道 A 归一化/GSD 两种模式、参数与 Base64 校验、ZIP 批量（成功/坏图/跳过项/标注图 ZIP/阈值过滤/容量与参数校验）、逐图 `corridor_manifest.json`（`items` 离线兼容格式、`defaults + images` 格式、优先级、缺多边形与非法单图失败、结构校验/重复/超 64 KB、HTTP manifest-only 上传）、双轨共享台账 HTTP 流程（`/corridor`、`/api/corridor/inspect`、`/api/corridor/inspect_batch`、`/api/reviews`、状态更新、导出 `source.tracks`）与未配置轨道 A 时的 503/415/400 错误路径。全部不依赖权重；`tests/test_corridor_eval.py` 5 项覆盖 YOLO 标签解析与 IoU、class-aware 贪心匹配、AP/mAP 与工作点指标、低分过滤以及走廊事件匹配与空图误报（不加载权重）；`tests/test_robustness.py` 4 项覆盖合成扰动确定性/不改写输入、图像级与缺陷框级指标（完美/漏检/误报/重复框）、相对 clean 差值与最差条件汇总（不加载权重）。项目共 100 项单测可在无权重环境运行。
 
 不包含 / 不声称：
 
